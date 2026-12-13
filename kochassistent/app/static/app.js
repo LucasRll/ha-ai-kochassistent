@@ -223,13 +223,20 @@ function startRecipeView() {
   window.scrollTo(0, 0);
 }
 
-async function openRecipe(s) {
+async function openRecipe(s, refresh = false) {
   startRecipeView();
   const prefs = state.prefsOfSuggestions || { servings: state.servings, mode: state.mode };
   try {
-    const data = await api("api/recipe", { method: "POST", body: { suggestion: s, ...prefs } });
+    const data = await api("api/recipe", { method: "POST", body: { suggestion: s, ...prefs, refresh } });
     state.current = { recipe: data.recipe, description: s.description || "", own: false };
     renderRecipe(data.recipe);
+    if (data.cached_at) {
+      const when = new Date(data.cached_at * 1000).toLocaleString("de-DE",
+        { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+      $("recipe").querySelector(".meta").after(
+        el("p", { class: "hint cache-note" }, `Gespeicherte Version vom ${when} · `,
+          el("button", { class: "link inline", type: "button", onclick: () => openRecipe(s, true) }, "neu erstellen")));
+    }
     if (state.tandoor) {
       const btn = $("save-tandoor");
       btn.disabled = false;

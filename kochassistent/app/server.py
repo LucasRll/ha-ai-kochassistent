@@ -4,7 +4,9 @@ import json
 import logging
 import mimetypes
 import os
+import hashlib
 import threading
+import time
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -61,6 +63,64 @@ def get_tandoor(settings: dict):
 def have_names(settings: dict, pantry: list[str]) -> list[str]:
     basics = [b.strip() for b in (settings.get("pantry_basics") or "").split(",") if b.strip()]
     return pantry + basics
+
+
+class RecipeCache:
+    """Merkt sich ausführliche Rezepte 7 Tage lang, damit sie nicht neu bei Claude bezahlt werden."""
+
+    TTL_S = 7 * 24 * 3600
+    MAX_ENTRIES = 300
+
+    def __init__(self, path: Path):
+        self.path = path
+        self.lock = threading.Lock()
+        self.entries: dict = {}
+        try:
+            self.entries = json.loads(path.read_text("utf-8"))
+        except FileNotFoundError:
+            pass
+        except ValueError:
+            log.error("%s ist beschädigt, starte mit leerem Cache", path)
+
+    @staticmethod
+    def key(suggestion: dict, servings: int, mode: str, model: str) -> str:
+        raw = "|".join([str(suggestion.get("title", "")).strip().casefold(),
+                        str(suggestion.get("source_url", "")).strip(), str(servings), mode, model])
+        return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:24]
+
+    def _prune(self):
+        now = time.time()
+        self.entries = {k: v for k, v in self.entries.items() if now - v["created"] < self.TTL_S}
+        if len(self.entries) > self.MAX_ENTRIES:
+            newest = sorted(self.entries.items(), key=lambda kv: kv[1]["created"], reverse=True)
+            self.entries = dict(newest[:self.MAX_ENTRIES])
+
+    def get(self, key: str):
+        with self.lock:
+            entry = self.entries.get(key)
+            if entry and time.time() - entry["created"] < self.TTL_S:
+                return entry
+            return None
+
+    def put(self, key: str, recipe: dict):
+        with self.lock:
+            self._prune()
+            self.entries[key] = {"created": time.time(), "recipe": recipe}
+            tmp = self.path.with_suffix(".tmp")
+            tmp.write_text(json.dumps(self.entries, ensure_ascii=False), "utf-8")
+            tmp.replace(self.path)
+
+
+def refresh_have(recipe: dict, names: list[str]) -> dict:
+    """Markiert Zutaten neu als vorhanden/kaufen, weil sich der Vorrat seit dem Cachen geändert haben kann."""
+    lowered = [n.casefold().strip() for n in names if n.strip()]
+    out = dict(recipe)
+    out["ingredients"] = []
+    for ing in recipe.get("ingredients") or []:
+        n = str(ing.get("name", "")).split("(")[0].strip().casefold()
+        have = any(h in n or (n and n in h) for h in lowered)
+        out["ingredients"].append({**ing, "have": have})
+    return out
 
 
 class Store:
@@ -120,6 +180,7 @@ class Store:
 
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 STORE = Store(DATA_DIR / "kochassistent.json")
+CACHE = RecipeCache(DATA_DIR / "recipe_cache.json")
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -233,12 +294,19 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(suggestion, dict) or not suggestion.get("title"):
                 return self._error("Kein Gericht ausgewählt")
             prefs = self._prefs(body)
+            settings = load_settings()
+            key = RecipeCache.key(suggestion, prefs["servings"], prefs["mode"], settings["model"])
+            cached = None if body.get("refresh") else CACHE.get(key)
+            if cached:
+                recipe = refresh_have(cached["recipe"], have_names(settings, STORE.pantry_names()))
+                return self._json({"recipe": recipe, "cached_at": int(cached["created"]), "usage": None})
             try:
-                result = cook.recipe(load_settings(), suggestion, STORE.pantry_names(),
+                result = cook.recipe(settings, suggestion, STORE.pantry_names(),
                                      prefs["servings"], prefs["mode"])
             except ClaudeError as err:
                 return self._error(str(err), 502)
-            return self._json(result)
+            CACHE.put(key, result["recipe"])
+            return self._json({**result, "cached_at": None})
 
         if path == "/api/tandoor/search":
             client = get_tandoor(load_settings())

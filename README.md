@@ -46,7 +46,7 @@ kochassistent/
     └── static/          Oberfläche (HTML/CSS/JS)
 ```
 
-Daten (Vorrat, letzte Vorschläge) liegen in `/data/kochassistent.json` und sind in Home-Assistant-Backups enthalten.
+Daten (Vorrat, letzte Vorschläge) liegen in `/data/kochassistent.json`, zwischengespeicherte Rezepte (7 Tage) in `/data/recipe_cache.json`. Beides ist in Home-Assistant-Backups enthalten.
 Die App nimmt nur Anfragen über den Home-Assistant-Ingress an. Es wird kein Port nach außen geöffnet.
 
 ## Geplant

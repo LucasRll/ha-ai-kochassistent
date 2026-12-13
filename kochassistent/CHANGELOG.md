@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0
+
+- Ausführliche Rezepte werden 7 Tage zwischengespeichert (gleiches Gericht, gleiche Portionen, gleicher Modus)
+- „Vorhanden/kaufen“ wird beim Abruf aus dem Cache neu gegen den aktuellen Vorrat geprüft
+- Link „neu erstellen“, um ein Rezept trotzdem frisch von Claude schreiben zu lassen
+
 ## 0.2.0
 
 - Tandoor-Anbindung (Version 2.x): eigene Sammlung wird vor Claude durchsucht
