@@ -7,6 +7,8 @@ const state = {
   time: "30",
   servings: 2,
   mode: "pantry",
+  kind: "any",
+  taste: "any",
   suggestions: [],
   prefsOfSuggestions: null,
   wakeLock: null,
@@ -48,11 +50,14 @@ function loadPrefs() {
     if (p.time) state.time = p.time;
     if (p.servings) state.servings = p.servings;
     if (p.mode) state.mode = p.mode;
+    if (p.kind) state.kind = p.kind;
+    if (p.taste) state.taste = p.taste;
   } catch (_) { /* Speicher nicht verfügbar */ }
 }
 function savePrefs() {
   try {
-    localStorage.setItem("koch-prefs", JSON.stringify({ time: state.time, servings: state.servings, mode: state.mode }));
+    localStorage.setItem("koch-prefs", JSON.stringify({ time: state.time, servings: state.servings, mode: state.mode,
+      kind: state.kind, taste: state.taste }));
   } catch (_) { /* egal */ }
 }
 
@@ -116,8 +121,12 @@ function setupSegmented(id, key) {
     state[key] = b.dataset.value;
     update();
     savePrefs();
+    updateHints();
   });
   update();
+}
+function updateHints() {
+  show($("time-hint"), state.kind === "bake" && ["20", "30", "45"].includes(state.time));
 }
 function setServings(n) {
   state.servings = Math.max(1, Math.min(12, n));
@@ -145,7 +154,7 @@ async function getSuggestions() {
     i = (i + 1) % loadingTexts.length;
     $("loading-text").textContent = loadingTexts[i];
   }, 6000);
-  const prefs = { time: state.time, servings: state.servings, mode: state.mode };
+  const prefs = { time: state.time, servings: state.servings, mode: state.mode, kind: state.kind, taste: state.taste };
   const avoid = state.tandoor ? await searchOwn(prefs) : [];
   try {
     const data = await api("api/suggestions", { method: "POST", body: { ...prefs, avoid } });
@@ -348,6 +357,9 @@ async function init() {
   loadPrefs();
   setupSegmented("seg-time", "time");
   setupSegmented("seg-mode", "mode");
+  setupSegmented("seg-kind", "kind");
+  setupSegmented("seg-taste", "taste");
+  updateHints();
   setServings(state.servings);
   $("serv-minus").addEventListener("click", () => setServings(state.servings - 1));
   $("serv-plus").addEventListener("click", () => setServings(state.servings + 1));

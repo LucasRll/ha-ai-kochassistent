@@ -315,7 +315,8 @@ class Handler(BaseHTTPRequestHandler):
             prefs = self._prefs(body)
             minutes = None if prefs["time_limit"] == "any" else int(prefs["time_limit"])
             try:
-                return self._json({"recipes": client.search(STORE.pantry_names(), minutes)})
+                return self._json({"recipes": client.search(STORE.pantry_names(), minutes,
+                                                             kind=prefs["kind"], taste=prefs["taste"])})
             except TandoorError as err:
                 return self._error(str(err), 502)
 
@@ -353,7 +354,13 @@ class Handler(BaseHTTPRequestHandler):
         except (TypeError, ValueError):
             servings = 2
         mode = "buy" if body.get("mode") == "buy" else "pantry"
-        return {"time_limit": time_limit, "servings": servings, "mode": mode}
+        kind = str(body.get("kind", "any"))
+        if kind not in cook.KIND_TEXT:
+            kind = "any"
+        taste = str(body.get("taste", "any"))
+        if taste not in cook.TASTE_TEXT:
+            taste = "any"
+        return {"time_limit": time_limit, "servings": servings, "mode": mode, "kind": kind, "taste": taste}
 
 
 def main():

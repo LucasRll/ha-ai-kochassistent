@@ -24,6 +24,21 @@ TIME_TEXT = {
     "any": "keine Begrenzung",
 }
 
+KIND_TEXT = {
+    "any": "",
+    "cook": ("Art: Kochen – warme Hauptgerichte vom Herd oder aus dem Ofen (z. B. Pfanne, Curry, Eintopf, Suppe, "
+             "Pasta, Auflauf). Keine Backwaren wie Brot oder Kuchen."),
+    "bake": ("Art: Backen – Gebackenes aus Teig oder Rührmasse (z. B. Brot, Brötchen, Pizza, Quiche, Teigtaschen, "
+             "Kuchen, Muffins, Kekse)."),
+    "cold": ("Art: Kalt – ohne Herd und ohne Backofen (z. B. Salat, Bowl, Wrap, belegte Brote, Overnight Oats, "
+             "kalte Desserts). Wasserkocher ist erlaubt."),
+}
+TASTE_TEXT = {
+    "any": "",
+    "savory": "Geschmack: herzhaft.",
+    "sweet": "Geschmack: süß (z. B. Dessert, Kuchen, süßes Frühstück, süßes Gebäck).",
+}
+
 SUGGEST_FORMAT = """{
   "suggestions": [
     {
@@ -82,7 +97,7 @@ def _repair(settings: dict, raw: str, fmt: str, key: str) -> dict:
 
 
 def suggest(settings: dict, pantry: list[str], time_limit: str, servings: int, mode: str,
-            avoid: list[str] | None = None) -> dict:
+            kind: str = "any", taste: str = "any", avoid: list[str] | None = None) -> dict:
     if not pantry:
         raise ClaudeError("Der Vorrat ist leer. Bitte zuerst Zutaten eintragen.")
     count = int(settings.get("suggestion_count", 4))
@@ -97,9 +112,9 @@ Wünsche:
 - Zeitaufwand: {TIME_TEXT.get(time_limit, TIME_TEXT['any'])}
 - Portionen: {servings}
 - {_mode_text(mode)}
-{avoid_text}
+{"".join(f"- {t}" + chr(10) for t in (KIND_TEXT.get(kind, ""), TASTE_TEXT.get(taste, "")) if t)}{avoid_text}
 Aufgabe: Recherchiere im Web nach passenden, gut bewerteten veganen Rezepten (bevorzugt deutschsprachige Quellen)
-und schlage genau {count} unterschiedliche Gerichte vor. Achte auf Abwechslung (z. B. Pfanne, Suppe, Ofen, Salat, Pasta).
+und schlage genau {count} unterschiedliche Gerichte vor. Halte dich strikt an die gewünschte Art und den Geschmack und achte innerhalb davon auf Abwechslung.
 Halte die Zeitvorgabe ein. Gib für jedes Gericht die Quelle an, an der du dich orientiert hast.
 
 Antwortformat:
@@ -144,6 +159,8 @@ Vorgaben:
 - {_mode_text(mode)}
 - {source_hint}
 - Markiere bei jeder Zutat mit "have", ob sie im Vorrat oder Grundvorrat vorhanden ist.
+- Bei Backrezepten: genaue Mengen in Gramm, Ofentemperatur mit Angabe Ober-/Unterhitze oder Umluft,
+  Backzeit, Größe der Form bzw. des Blechs und wie man prüft, ob es fertig ist.
 - Schreibe klare, einzeln ausführbare Schritte in der richtigen Reihenfolge. "minutes" ist die Dauer eines
   Schritts mit Warte- oder Garzeit, sonst null.
 

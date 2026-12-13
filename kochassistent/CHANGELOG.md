@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.0
+
+- Neuer Filter „Art“: Egal, Kochen, Backen, Kalt
+- Neuer Filter „Geschmack“: Egal, Herzhaft, Süß
+- Backrezepte mit Grammangaben, Ofentemperatur (Ober-/Unterhitze bzw. Umluft), Backzeit und Formgröße
+- Hinweis, wenn beim Backen eine knappe Zeit gewählt ist
+- Die Tandoor-Suche berücksichtigt Art und Geschmack über Schlagwörter und Rezeptnamen
+
 ## 0.3.0
 
 - Ausführliche Rezepte werden 7 Tage zwischengespeichert (gleiches Gericht, gleiche Portionen, gleicher Modus)

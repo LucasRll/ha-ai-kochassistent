@@ -22,6 +22,40 @@ KNOWN_UNITS = {
 FRACTIONS = {"½": 0.5, "¼": 0.25, "¾": 0.75, "⅓": 1 / 3, "⅔": 2 / 3, "⅛": 0.125}
 
 
+# Begriffe, an denen eigene Rezepte (Schlagwörter oder Titel) einer Art zugeordnet werden
+KIND_TERMS = {
+    "bake": ["back", "gebäck", "kuchen", "torte", "brot", "brötchen", "pizza", "quiche", "muffin", "keks", "plätzchen",
+             "cookie", "waffel", "zopf", "focaccia", "strudel", "tarte", "teigtasche", "scones", "brownie"],
+    "cold": ["salat", "bowl", "wrap", "kalt", "overnight", "smoothie", "rohkost", "dip", "aufstrich", "sandwich"],
+}
+SWEET_TERMS = ["süß", "dessert", "nachtisch", "kuchen", "torte", "muffin", "keks", "plätzchen", "cookie", "brownie",
+               "pudding", "mousse", "eis", "pancake", "pfannkuchen", "waffel", "crumble", "frühstück süß", "porridge"]
+
+
+def _terms_of(recipe: dict) -> str:
+    kws = " ".join(str(k.get("name") or k.get("label") or "") for k in recipe.get("keywords") or []
+                   if isinstance(k, dict))
+    return f"{recipe.get('name', '')} {kws}".casefold()
+
+
+def matches_filter(recipe: dict, kind: str, taste: str) -> bool:
+    text = _terms_of(recipe)
+    is_bake = any(t in text for t in KIND_TERMS["bake"])
+    is_cold = any(t in text for t in KIND_TERMS["cold"])
+    is_sweet = any(t in text for t in SWEET_TERMS)
+    if kind == "bake" and not is_bake:
+        return False
+    if kind == "cold" and not is_cold:
+        return False
+    if kind == "cook" and (is_bake or is_cold):
+        return False
+    if taste == "sweet" and not is_sweet:
+        return False
+    if taste == "savory" and is_sweet:
+        return False
+    return True
+
+
 class TandoorError(Exception):
     """Fehler mit anzeigbarer Meldung."""
 
@@ -83,7 +117,8 @@ class Tandoor:
                 ids.append(f["id"])
         return ids[:3]
 
-    def search(self, pantry: list[str], max_minutes: int | None, limit: int = 5) -> list[dict]:
+    def search(self, pantry: list[str], max_minutes: int | None, limit: int = 5,
+               kind: str = "any", taste: str = "any") -> list[dict]:
         """Findet Rezepte, die möglichst viele Vorratszutaten enthalten."""
         if not pantry:
             return []
@@ -112,6 +147,8 @@ class Tandoor:
             r = entry["recipe"]
             total = (r.get("working_time") or 0) + (r.get("waiting_time") or 0)
             if max_minutes and total and total > max_minutes:
+                continue
+            if not matches_filter(r, kind, taste):
                 continue
             results.append({
                 "id": r["id"],

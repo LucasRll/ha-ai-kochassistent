@@ -34,6 +34,21 @@
 
       <div class="card">
         <h2>Wünsche</h2>
+        <label class="field-label">Art</label>
+        <div class="segmented" id="seg-kind">
+          <button type="button" data-value="any">Egal</button>
+          <button type="button" data-value="cook">Kochen</button>
+          <button type="button" data-value="bake">Backen</button>
+          <button type="button" data-value="cold">Kalt</button>
+        </div>
+
+        <label class="field-label">Geschmack</label>
+        <div class="segmented" id="seg-taste">
+          <button type="button" data-value="any">Egal</button>
+          <button type="button" data-value="savory">Herzhaft</button>
+          <button type="button" data-value="sweet">Süß</button>
+        </div>
+
         <label class="field-label">Zeitaufwand</label>
         <div class="segmented" id="seg-time">
           <button type="button" data-value="20">20 min</button>
@@ -42,6 +57,7 @@
           <button type="button" data-value="60">60 min</button>
           <button type="button" data-value="any">egal</button>
         </div>
+        <p id="time-hint" class="hint hidden">Backen dauert inkl. Backzeit oft länger. Mit „60 min“ oder „egal“ gibt es mehr Auswahl.</p>
 
         <label class="field-label">Portionen</label>
         <div class="stepper">
