@@ -9,6 +9,10 @@
 
 Trage unter **Konfiguration** die Tandoor-Adresse (z. B. `http://192.168.1.50:8002`) und einen API-Token ein. Den Token erzeugst du in Tandoor unter Einstellungen → API, mit der Berechtigung „read write“. Danach die App neu starten.
 
+## Einkaufsliste (optional)
+
+Trage unter **Konfiguration** bei „Einkaufsliste“ die Entitäts-ID einer To-do-Liste ein, z. B. `todo.einkaufsliste`. In der Kochansicht erscheint dann ein Button, der fehlende Zutaten auf diese Liste setzt.
+
 ## Bedienung
 
 1. Unter **Vorrat** die vorhandenen Zutaten eintragen. Beim Tippen erscheinen Vorschläge, die du antippen kannst. Mehrere Zutaten kannst du mit Komma trennen.

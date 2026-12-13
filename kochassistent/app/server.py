@@ -13,6 +13,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 import cook
+import homeassistant as ha
 from ingredients import BUILTIN
 from claude import ClaudeError
 from tandoor import Tandoor, TandoorError
@@ -37,6 +38,7 @@ DEFAULTS = {
     "tandoor_url": "",
     "tandoor_token": "",
     "tandoor_keyword": "KI-Vorschlag",
+    "shopping_list": "",
 }
 
 
@@ -315,7 +317,8 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/status":
             s = load_settings()
             return self._json({"configured": bool(s.get("api_key")), "model": s.get("model"),
-                               "basics": s.get("pantry_basics"), "tandoor": get_tandoor(s) is not None})
+                               "basics": s.get("pantry_basics"), "tandoor": get_tandoor(s) is not None,
+                               "shopping": bool((s.get("shopping_list") or "").strip()) and ha.available()})
         if path == "/api/pantry":
             return self._json({"pantry": STORE.pantry()})
         if path == "/api/ingredients":
@@ -402,6 +405,19 @@ class Handler(BaseHTTPRequestHandler):
                                                              kind=prefs["kind"], taste=prefs["taste"])})
             except TandoorError as err:
                 return self._error(str(err), 502)
+
+        if path == "/api/shopping":
+            entity = (load_settings().get("shopping_list") or "").strip()
+            if not entity or not ha.available():
+                return self._error("Keine Einkaufsliste eingestellt")
+            items = [i for i in body.get("items") or [] if isinstance(i, dict)][:50]
+            if not items:
+                return self._error("Keine fehlenden Zutaten")
+            try:
+                result = ha.add_to_list(entity, items, str(body.get("recipe_title") or "")[:120])
+            except ha.HomeAssistantError as err:
+                return self._error(str(err), 502)
+            return self._json(result)
 
         if path == "/api/tandoor/save":
             client = get_tandoor(load_settings())

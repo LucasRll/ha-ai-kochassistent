@@ -26,3 +26,6 @@ configuration:
   tandoor_keyword:
     name: Tandoor keyword
     description: Keyword added to recipes saved from the app.
+  shopping_list:
+    name: Shopping list
+    description: Home Assistant to-do list for missing ingredients, e.g. todo.shopping_list. Leave empty to turn this off.

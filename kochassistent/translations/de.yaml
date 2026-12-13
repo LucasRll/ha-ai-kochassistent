@@ -26,3 +26,6 @@ configuration:
   tandoor_keyword:
     name: Tandoor-Schlagwort
     description: Schlagwort für Rezepte, die aus der App gespeichert werden.
+  shopping_list:
+    name: Einkaufsliste
+    description: To-do-Liste in Home Assistant für fehlende Zutaten, z. B. todo.einkaufsliste. Leer lassen, um die Funktion auszuschalten.

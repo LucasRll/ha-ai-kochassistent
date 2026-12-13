@@ -13,6 +13,7 @@ A Home Assistant app that suggests vegan dishes based on the ingredients you hav
 - **Suggestions** from Claude with web search: strictly vegan, with source, time, difficulty and missing ingredients
 - **Cooking view** with an ingredient list (have / need to buy), steps you can tick off, and a screen that stays on while you cook
 - **Cache:** detailed recipes are kept for 7 days, so opening them again costs nothing
+- **Shopping list:** one tap puts missing ingredients on a Home Assistant to-do list of your choice (no duplicates)
 - **Tandoor 2.x:** finds your own recipes that match your pantry and saves Claude's recipes with a keyword and an image
 - Light and dark mode, built for phones, runs through Home Assistant Ingress (also via Nabu Casa)
 
@@ -42,6 +43,7 @@ A Home Assistant app that suggests vegan dishes based on the ingredients you hav
 | Tandoor URL | – | e.g. `http://192.168.1.50:8002`; leave empty to turn Tandoor off |
 | Tandoor API token | – | From Tandoor: Settings → API, scope "read write" |
 | Tandoor keyword | `KI-Vorschlag` | Added to every recipe saved from the app |
+| Shopping list | – | To-do entity for missing ingredients, e.g. `todo.shopping_list`; leave empty to turn this off |
 
 ## Tandoor
 
@@ -63,6 +65,7 @@ kochassistent/
     ├── cook.py          Prompts, response validation
     ├── claude.py        Claude Messages API including web search
     ├── tandoor.py       Tandoor 2 API: search, read recipes, save
+    ├── homeassistant.py Home Assistant API: to-do list for missing ingredients
     ├── ingredients.py   Built-in ingredient list for suggestions
     └── static/          User interface (HTML/CSS/JS)
 ```

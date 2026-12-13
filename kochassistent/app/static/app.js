@@ -13,6 +13,7 @@ const state = {
   prefsOfSuggestions: null,
   wakeLock: null,
   tandoor: false,
+  shopping: false,
   current: null, // { recipe, description, own }
 };
 
@@ -401,6 +402,34 @@ async function saveToTandoor() {
   }
 }
 
+// Button: fehlende Zutaten auf die eingestellte Home-Assistant-To-do-Liste setzen
+function shoppingButton(r) {
+  const missing = r.ingredients.filter((i) => !i.have);
+  if (!state.shopping || !missing.length) return null;
+  const status = el("p", { class: "hint shop-status" });
+  const btn = el("button", { class: "btn-secondary shop-btn", type: "button" },
+    `Fehlende Zutaten auf die Einkaufsliste (${missing.length})`);
+  btn.addEventListener("click", async () => {
+    btn.disabled = true;
+    btn.textContent = "Wird eingetragen …";
+    status.textContent = "";
+    try {
+      const res = await api("api/shopping", { method: "POST",
+        body: { recipe_title: r.title, items: missing.map((i) => ({ name: i.name, amount: i.amount })) } });
+      const parts = [];
+      if (res.added.length) parts.push(`Hinzugefügt: ${res.added.join(", ")}`);
+      if (res.skipped.length) parts.push(`Stand schon drauf: ${res.skipped.join(", ")}`);
+      btn.textContent = res.added.length ? "Auf der Einkaufsliste ✓" : "Alles stand schon auf der Liste";
+      status.textContent = parts.join(" · ");
+    } catch (err) {
+      btn.disabled = false;
+      btn.textContent = `Fehlende Zutaten auf die Einkaufsliste (${missing.length})`;
+      status.textContent = err.message;
+    }
+  });
+  return el("div", { class: "shop" }, btn, status);
+}
+
 function renderRecipe(r) {
   const steps = r.steps.map((s) => {
     const li = el("li", {}, s.text, s.minutes ? el("span", { class: "dur" }, `ca. ${s.minutes} min`) : null);
@@ -416,7 +445,8 @@ function renderRecipe(r) {
       el("h2", {}, "Zutaten"),
       el("ul", { class: "ingredients" }, r.ingredients.map((i) =>
         el("li", {}, el("span", { class: "amount" }, i.amount), el("span", {}, i.name),
-          i.have ? null : el("span", { class: "buy" }, "kaufen"))))),
+          i.have ? null : el("span", { class: "buy" }, "kaufen")))),
+      shoppingButton(r)),
     el("div", { class: "card" },
       el("h2", {}, "Zubereitung"),
       el("p", { class: "hint" }, "Tippe einen Schritt an, wenn er erledigt ist."),
@@ -481,6 +511,7 @@ async function init() {
       show($("banner"));
     }
     state.tandoor = !!status.tandoor;
+    state.shopping = !!status.shopping;
     if (status.basics) $("basics").textContent = `Immer vorhanden: ${status.basics}`;
     renderPantry(pantry.pantry);
     if (last.last && last.last.suggestions) {

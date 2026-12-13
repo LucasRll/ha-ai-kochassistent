@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.0
+
+- Neuer Button „Fehlende Zutaten auf die Einkaufsliste“ in der Kochansicht (auch bei Tandoor-Rezepten)
+- Ziel ist eine einstellbare To-do-Liste in Home Assistant (Option „Einkaufsliste“, z. B. todo.einkaufsliste)
+- Was schon offen auf der Liste steht, wird nicht doppelt eingetragen. Die Beschreibung des Eintrags nennt das Gericht.
+- Die App nutzt dafür die Home-Assistant-API (homeassistant_api)
+
 ## 0.7.0
 
 - Eigenes AppArmor-Profil (`apparmor.txt`): Die App darf nur Python ausführen, ihren Code lesen, in /data schreiben und Netzwerkverbindungen aufbauen. Das erhöht die Sicherheitsbewertung in Home Assistant.
