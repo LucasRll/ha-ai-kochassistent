@@ -1,0 +1,19 @@
+configuration:
+  api_key:
+    name: Claude API key
+    description: Your API key from the Claude Console (starts with sk-ant-).
+  model:
+    name: Model
+    description: Claude model used for suggestions and recipes.
+  suggestion_count:
+    name: Number of suggestions
+    description: How many dishes are suggested per request (3–5).
+  max_web_searches:
+    name: Max web searches per request
+    description: Limits cost and waiting time.
+  pantry_basics:
+    name: Pantry basics
+    description: Ingredients that are always assumed to be available.
+  recipe_web_search:
+    name: Web search for full recipe
+    description: Re-reads the original source for the detailed recipe. More accurate, slower, slightly more expensive.

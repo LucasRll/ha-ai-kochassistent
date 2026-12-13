@@ -1,0 +1,283 @@
+"use strict";
+
+// Alle Pfade relativ, damit es hinter dem Home-Assistant-Ingress funktioniert.
+const $ = (id) => document.getElementById(id);
+
+const state = {
+  time: "30",
+  servings: 2,
+  mode: "pantry",
+  suggestions: [],
+  prefsOfSuggestions: null,
+  wakeLock: null,
+};
+
+// ---------- kleine Helfer ----------
+function el(tag, attrs = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "class") node.className = v;
+    else if (k.startsWith("on")) node.addEventListener(k.slice(2), v);
+    else node.setAttribute(k, v);
+  }
+  for (const c of children.flat()) {
+    if (c == null || c === false) continue;
+    node.append(c instanceof Node ? c : document.createTextNode(String(c)));
+  }
+  return node;
+}
+const show = (node, on = true) => node.classList.toggle("hidden", !on);
+
+async function api(path, options = {}) {
+  const res = await fetch(path, {
+    ...options,
+    headers: { "Content-Type": "application/json" },
+    body: options.body ? JSON.stringify(options.body) : undefined,
+  });
+  let data = {};
+  try { data = await res.json(); } catch (_) { /* leer */ }
+  if (!res.ok) throw new Error(data.error || `Fehler ${res.status}`);
+  return data;
+}
+
+function loadPrefs() {
+  try {
+    const p = JSON.parse(localStorage.getItem("koch-prefs") || "{}");
+    if (p.time) state.time = p.time;
+    if (p.servings) state.servings = p.servings;
+    if (p.mode) state.mode = p.mode;
+  } catch (_) { /* Speicher nicht verfügbar */ }
+}
+function savePrefs() {
+  try {
+    localStorage.setItem("koch-prefs", JSON.stringify({ time: state.time, servings: state.servings, mode: state.mode }));
+  } catch (_) { /* egal */ }
+}
+
+// ---------- Vorrat ----------
+function renderPantry(items) {
+  const list = $("pantry");
+  list.replaceChildren(...items.map((p) =>
+    el("li", {}, p.name,
+      el("button", { type: "button", "aria-label": `${p.name} entfernen`, onclick: () => removeItem(p.id) }, "×"))));
+  show($("pantry-empty"), items.length === 0);
+  show($("clear-pantry"), items.length > 0);
+  $("go").disabled = items.length === 0;
+}
+
+async function addItems(e) {
+  e.preventDefault();
+  const input = $("add-input");
+  const name = input.value.trim();
+  if (!name) return;
+  try {
+    const data = await api("api/pantry", { method: "POST", body: { name } });
+    input.value = "";
+    renderPantry(data.pantry);
+  } catch (err) { showError(err.message); }
+  input.focus();
+}
+
+async function removeItem(id) {
+  try { renderPantry((await api(`api/pantry/${encodeURIComponent(id)}`, { method: "DELETE" })).pantry); }
+  catch (err) { showError(err.message); }
+}
+
+let clearTimer = null;
+async function clearPantry() {
+  const btn = $("clear-pantry");
+  if (!btn.classList.contains("confirm")) {
+    btn.classList.add("confirm");
+    btn.textContent = "Wirklich alle löschen?";
+    clearTimer = setTimeout(resetClear, 4000);
+    return;
+  }
+  resetClear();
+  try { renderPantry((await api("api/pantry", { method: "DELETE" })).pantry); }
+  catch (err) { showError(err.message); }
+}
+function resetClear() {
+  clearTimeout(clearTimer);
+  const btn = $("clear-pantry");
+  btn.classList.remove("confirm");
+  btn.textContent = "Alle löschen";
+}
+
+// ---------- Wünsche ----------
+function setupSegmented(id, key) {
+  const root = $(id);
+  const update = () => root.querySelectorAll("button").forEach((b) =>
+    b.classList.toggle("active", b.dataset.value === state[key]));
+  root.addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    state[key] = b.dataset.value;
+    update();
+    savePrefs();
+  });
+  update();
+}
+function setServings(n) {
+  state.servings = Math.max(1, Math.min(12, n));
+  $("serv-value").textContent = state.servings;
+  savePrefs();
+}
+
+// ---------- Vorschläge ----------
+const loadingTexts = [
+  "Claude recherchiert Rezepte …",
+  "Durchsucht vegane Rezeptseiten …",
+  "Gleicht mit eurem Vorrat ab …",
+  "Wählt abwechslungsreiche Gerichte aus …",
+];
+let loadingInterval = null;
+
+async function getSuggestions() {
+  hideError();
+  show($("results"), false);
+  show($("loading"));
+  $("go").disabled = true;
+  let i = 0;
+  $("loading-text").textContent = loadingTexts[0];
+  loadingInterval = setInterval(() => {
+    i = (i + 1) % loadingTexts.length;
+    $("loading-text").textContent = loadingTexts[i];
+  }, 6000);
+  const prefs = { time: state.time, servings: state.servings, mode: state.mode };
+  try {
+    const data = await api("api/suggestions", { method: "POST", body: prefs });
+    state.suggestions = data.suggestions;
+    state.prefsOfSuggestions = { servings: prefs.servings, mode: prefs.mode };
+    renderSuggestions();
+    document.querySelector("#results .section-title").textContent = "Vorschläge";
+    $("results").scrollIntoView({ behavior: "smooth", block: "start" });
+  } catch (err) {
+    showError(err.message);
+  } finally {
+    clearInterval(loadingInterval);
+    show($("loading"), false);
+    $("go").disabled = $("pantry").children.length === 0;
+  }
+}
+
+function renderSuggestions() {
+  const cards = state.suggestions.map((s) =>
+    el("button", { class: "suggestion", type: "button", onclick: () => openRecipe(s) },
+      el("h3", {}, s.title),
+      el("p", {}, s.description),
+      el("div", { class: "meta" },
+        s.time_minutes ? el("span", { class: "tag" }, `${s.time_minutes} min`) : null,
+        s.difficulty ? el("span", { class: "tag" }, s.difficulty) : null,
+        s.source_name ? el("span", { class: "tag" }, s.source_name) : null,
+        ...(s.missing_ingredients || []).map((m) => el("span", { class: "tag buy" }, `+ ${m}`)))));
+  $("cards").replaceChildren(...cards);
+  show($("results"), cards.length > 0);
+}
+
+// ---------- Rezept ----------
+async function openRecipe(s) {
+  show($("view-home"), false);
+  show($("view-recipe"));
+  show($("recipe-error"), false);
+  $("recipe").replaceChildren();
+  show($("recipe-loading"));
+  window.scrollTo(0, 0);
+  const prefs = state.prefsOfSuggestions || { servings: state.servings, mode: state.mode };
+  try {
+    const data = await api("api/recipe", { method: "POST", body: { suggestion: s, ...prefs } });
+    renderRecipe(data.recipe);
+    keepAwake();
+  } catch (err) {
+    $("recipe-error").textContent = err.message;
+    show($("recipe-error"));
+  } finally {
+    show($("recipe-loading"), false);
+  }
+}
+
+function renderRecipe(r) {
+  const steps = r.steps.map((s) => {
+    const li = el("li", {}, s.text, s.minutes ? el("span", { class: "dur" }, `ca. ${s.minutes} min`) : null);
+    li.addEventListener("click", () => li.classList.toggle("done"));
+    return li;
+  });
+  $("recipe").replaceChildren(
+    el("h1", {}, r.title),
+    el("div", { class: "meta" },
+      el("span", { class: "tag" }, `${r.servings} Portion${r.servings === 1 ? "" : "en"}`),
+      r.time_minutes ? el("span", { class: "tag" }, `${r.time_minutes} min`) : null),
+    el("div", { class: "card" },
+      el("h2", {}, "Zutaten"),
+      el("ul", { class: "ingredients" }, r.ingredients.map((i) =>
+        el("li", {}, el("span", { class: "amount" }, i.amount), el("span", {}, i.name),
+          i.have ? null : el("span", { class: "buy" }, "kaufen"))))),
+    el("div", { class: "card" },
+      el("h2", {}, "Zubereitung"),
+      el("p", { class: "hint" }, "Tippe einen Schritt an, wenn er erledigt ist."),
+      el("ol", { class: "steps" }, steps)),
+    r.tips && r.tips.length ? el("div", { class: "card" },
+      el("h2", {}, "Tipps"), el("ul", { class: "tips" }, r.tips.map((t) => el("li", {}, t)))) : null,
+    r.source_url ? el("p", { class: "source hint" }, "Quelle: ",
+      el("a", { href: r.source_url, target: "_blank", rel: "noopener noreferrer" }, r.source_name || r.source_url)) : null,
+  );
+}
+
+function backToHome() {
+  releaseWake();
+  show($("view-recipe"), false);
+  show($("view-home"));
+  if (state.suggestions.length) $("results").scrollIntoView({ block: "start" });
+}
+
+// Bildschirm beim Kochen anlassen (wo der Browser es unterstützt)
+async function keepAwake() {
+  try {
+    if ("wakeLock" in navigator) state.wakeLock = await navigator.wakeLock.request("screen");
+  } catch (_) { /* nicht unterstützt */ }
+}
+function releaseWake() {
+  try { if (state.wakeLock) state.wakeLock.release(); } catch (_) { /* egal */ }
+  state.wakeLock = null;
+}
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && state.wakeLock && !$("view-recipe").classList.contains("hidden")) keepAwake();
+});
+
+// ---------- Meldungen ----------
+function showError(msg) { $("error").textContent = msg; show($("error")); }
+function hideError() { show($("error"), false); }
+
+// ---------- Start ----------
+async function init() {
+  loadPrefs();
+  setupSegmented("seg-time", "time");
+  setupSegmented("seg-mode", "mode");
+  setServings(state.servings);
+  $("serv-minus").addEventListener("click", () => setServings(state.servings - 1));
+  $("serv-plus").addEventListener("click", () => setServings(state.servings + 1));
+  $("add-form").addEventListener("submit", addItems);
+  $("clear-pantry").addEventListener("click", clearPantry);
+  $("go").addEventListener("click", getSuggestions);
+  $("back").addEventListener("click", backToHome);
+
+  try {
+    const [status, pantry, last] = await Promise.all([api("api/status"), api("api/pantry"), api("api/last")]);
+    if (!status.configured) {
+      $("banner").textContent = "Es ist noch kein Claude API-Key eingetragen. Bitte in Home Assistant unter Einstellungen → Apps → Kochassistent → Konfiguration ergänzen.";
+      show($("banner"));
+    }
+    if (status.basics) $("basics").textContent = `Immer vorhanden: ${status.basics}`;
+    renderPantry(pantry.pantry);
+    if (last.last && last.last.suggestions) {
+      state.suggestions = last.last.suggestions;
+      const p = last.last.prefs || {};
+      state.prefsOfSuggestions = { servings: p.servings || state.servings, mode: p.mode || state.mode };
+      renderSuggestions();
+      document.querySelector("#results .section-title").textContent = "Letzte Vorschläge";
+    }
+  } catch (err) {
+    showError(`Verbindung zur App fehlgeschlagen: ${err.message}`);
+  }
+}
+
+init();

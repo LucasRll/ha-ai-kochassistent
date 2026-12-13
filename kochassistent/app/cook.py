@@ -1,0 +1,192 @@
+"""Fachlogik: Prompts bauen, Claude fragen, Antworten prüfen."""
+
+import json
+import logging
+
+from claude import ClaudeError, ask, extract_json
+
+log = logging.getLogger("kochassistent.cook")
+
+SYSTEM = """Du bist ein Kochassistent für einen veganen Haushalt in Deutschland.
+
+Feste Regeln:
+- Jedes Gericht ist streng vegan: kein Fleisch, kein Fisch, keine Milchprodukte, keine Eier, kein Honig, keine Gelatine.
+  Wenn eine Vorlage tierische Zutaten enthält, ersetze sie durch passende vegane Alternativen.
+- Schreibe auf Deutsch, mit deutschen Einheiten (g, ml, EL, TL, Stück).
+- Folgender Grundvorrat ist immer vorhanden und muss nicht gekauft werden: {basics}.
+- Antworte am Ende ausschließlich mit einem einzigen JSON-Objekt im verlangten Format, ohne Text davor oder danach."""
+
+TIME_TEXT = {
+    "20": "höchstens 20 Minuten",
+    "30": "höchstens 30 Minuten",
+    "45": "höchstens 45 Minuten",
+    "60": "höchstens 60 Minuten",
+    "any": "keine Begrenzung",
+}
+
+SUGGEST_FORMAT = """{
+  "suggestions": [
+    {
+      "title": "Name des Gerichts",
+      "description": "1–2 Sätze, was das Gericht ausmacht",
+      "time_minutes": 30,
+      "difficulty": "leicht | mittel | anspruchsvoll",
+      "used_ingredients": ["vorhandene Zutaten, die verwendet werden"],
+      "missing_ingredients": ["Zutaten, die gekauft werden müssen (leer, wenn keine)"],
+      "source_name": "Name der Website oder leer",
+      "source_url": "URL des recherchierten Rezepts oder leer"
+    }
+  ]
+}"""
+
+RECIPE_FORMAT = """{
+  "recipe": {
+    "title": "Name des Gerichts",
+    "servings": 2,
+    "time_minutes": 30,
+    "ingredients": [
+      {"amount": "200 g", "name": "Kichererbsen (gekocht)", "have": true}
+    ],
+    "steps": [
+      {"text": "Ein klarer, vollständiger Arbeitsschritt.", "minutes": 10}
+    ],
+    "tips": ["optionale kurze Tipps"],
+    "source_name": "Name der Website oder leer",
+    "source_url": "URL oder leer"
+  }
+}"""
+
+
+def _system(settings: dict) -> str:
+    return SYSTEM.format(basics=settings.get("pantry_basics") or "Salz, Pfeffer, Öl, Wasser")
+
+
+def _mode_text(mode: str) -> str:
+    if mode == "buy":
+        return ("Es dürfen bis zu 3 Zutaten zugekauft werden. Bevorzuge Gerichte, die möglichst viel "
+                "aus dem Vorrat verwenden, und nenne Zukäufe in missing_ingredients.")
+    return ("Verwende ausschließlich vorhandene Zutaten und den Grundvorrat. Es müssen nicht alle "
+            "Zutaten verwendet werden. missing_ingredients ist immer leer.")
+
+
+def _repair(settings: dict, raw: str, fmt: str, key: str) -> dict:
+    """Wandelt eine Antwort ohne gültiges JSON per kurzer Folgeanfrage um."""
+    log.warning("Antwort enthielt kein gültiges JSON, versuche Umwandlung")
+    prompt = ("Wandle den folgenden Text in genau dieses JSON-Format um und gib nur das JSON aus:\n"
+              f"{fmt}\n\nText:\n{raw[:20000]}")
+    text, _ = ask(settings["api_key"], settings["model"], _system(settings), prompt, max_tokens=6000)
+    data = extract_json(text, key)
+    if data is None:
+        raise ClaudeError("Claude hat keine verwertbare Antwort geliefert. Bitte nochmal versuchen.")
+    return data
+
+
+def suggest(settings: dict, pantry: list[str], time_limit: str, servings: int, mode: str) -> dict:
+    if not pantry:
+        raise ClaudeError("Der Vorrat ist leer. Bitte zuerst Zutaten eintragen.")
+    count = int(settings.get("suggestion_count", 4))
+    prompt = f"""Vorhandene Zutaten:
+{chr(10).join('- ' + p for p in pantry)}
+
+Wünsche:
+- Zeitaufwand: {TIME_TEXT.get(time_limit, TIME_TEXT['any'])}
+- Portionen: {servings}
+- {_mode_text(mode)}
+
+Aufgabe: Recherchiere im Web nach passenden, gut bewerteten veganen Rezepten (bevorzugt deutschsprachige Quellen)
+und schlage genau {count} unterschiedliche Gerichte vor. Achte auf Abwechslung (z. B. Pfanne, Suppe, Ofen, Salat, Pasta).
+Halte die Zeitvorgabe ein. Gib für jedes Gericht die Quelle an, an der du dich orientiert hast.
+
+Antwortformat:
+{SUGGEST_FORMAT}"""
+    text, usage = ask(settings["api_key"], settings["model"], _system(settings), prompt,
+                      max_tokens=8000, web_searches=int(settings.get("max_web_searches", 3)))
+    data = extract_json(text, "suggestions") or _repair(settings, text, SUGGEST_FORMAT, "suggestions")
+
+    suggestions = []
+    for i, s in enumerate(data.get("suggestions") or []):
+        if not isinstance(s, dict) or not s.get("title"):
+            continue
+        suggestions.append({
+            "id": str(i + 1),
+            "title": str(s.get("title", "")).strip(),
+            "description": str(s.get("description", "")).strip(),
+            "time_minutes": _int_or_none(s.get("time_minutes")),
+            "difficulty": str(s.get("difficulty", "")).strip(),
+            "used_ingredients": _str_list(s.get("used_ingredients")),
+            "missing_ingredients": _str_list(s.get("missing_ingredients")) if mode == "buy" else [],
+            "source_name": str(s.get("source_name", "") or "").strip(),
+            "source_url": _safe_url(s.get("source_url")),
+        })
+    if not suggestions:
+        raise ClaudeError("Claude hat keine Vorschläge gefunden. Vielleicht mehr Zutaten eintragen?")
+    return {"suggestions": suggestions, "usage": usage}
+
+
+def recipe(settings: dict, suggestion: dict, pantry: list[str], servings: int, mode: str) -> dict:
+    searches = 2 if settings.get("recipe_web_search") and suggestion.get("source_url") else 0
+    source_hint = (f"Orientiere dich an der Quelle {suggestion.get('source_url')} und lies sie bei Bedarf per Websuche nach."
+                   if searches else
+                   f"Orientiere dich, soweit bekannt, an der Quelle: {suggestion.get('source_url') or 'keine'}.")
+    prompt = f"""Erstelle das vollständige Rezept für dieses Gericht:
+{json.dumps(suggestion, ensure_ascii=False, indent=2)}
+
+Vorhandene Zutaten:
+{chr(10).join('- ' + p for p in pantry) or '- (keine)'}
+
+Vorgaben:
+- Portionen: {servings} (Mengen entsprechend umrechnen)
+- {_mode_text(mode)}
+- {source_hint}
+- Markiere bei jeder Zutat mit "have", ob sie im Vorrat oder Grundvorrat vorhanden ist.
+- Schreibe klare, einzeln ausführbare Schritte in der richtigen Reihenfolge. "minutes" ist die Dauer eines
+  Schritts mit Warte- oder Garzeit, sonst null.
+
+Antwortformat:
+{RECIPE_FORMAT}"""
+    text, usage = ask(settings["api_key"], settings["model"], _system(settings), prompt,
+                      max_tokens=6000, web_searches=searches)
+    data = extract_json(text, "recipe") or _repair(settings, text, RECIPE_FORMAT, "recipe")
+    r = data.get("recipe") or {}
+
+    ingredients = [
+        {"amount": str(i.get("amount", "") or "").strip(),
+         "name": str(i.get("name", "")).strip(),
+         "have": bool(i.get("have", True))}
+        for i in (r.get("ingredients") or []) if isinstance(i, dict) and i.get("name")
+    ]
+    steps = [
+        {"text": str(s.get("text", "")).strip(), "minutes": _int_or_none(s.get("minutes"))}
+        for s in (r.get("steps") or []) if isinstance(s, dict) and s.get("text")
+    ]
+    if not steps:
+        raise ClaudeError("Claude hat keine Kochschritte geliefert. Bitte nochmal versuchen.")
+    return {
+        "recipe": {
+            "title": str(r.get("title") or suggestion.get("title", "")).strip(),
+            "servings": _int_or_none(r.get("servings")) or servings,
+            "time_minutes": _int_or_none(r.get("time_minutes")),
+            "ingredients": ingredients,
+            "steps": steps,
+            "tips": _str_list(r.get("tips")),
+            "source_name": str(r.get("source_name") or suggestion.get("source_name") or "").strip(),
+            "source_url": _safe_url(r.get("source_url") or suggestion.get("source_url")),
+        },
+        "usage": usage,
+    }
+
+
+def _int_or_none(v):
+    try:
+        return int(v) if v is not None and str(v).strip() != "" else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _str_list(v) -> list[str]:
+    return [str(x).strip() for x in v if str(x).strip()] if isinstance(v, list) else []
+
+
+def _safe_url(v) -> str:
+    v = str(v or "").strip()
+    return v if v.startswith(("https://", "http://")) else ""

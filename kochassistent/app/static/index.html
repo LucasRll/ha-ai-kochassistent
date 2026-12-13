@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Kochassistent</title>
+  <link rel="stylesheet" href="static/style.css">
+</head>
+<body>
+  <main id="app">
+    <div id="banner" class="banner hidden"></div>
+
+    <!-- Startansicht -->
+    <section id="view-home">
+      <header class="top">
+        <h1>Kochassistent</h1>
+        <p class="sub">Vegane Ideen aus eurem Vorrat</p>
+      </header>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>Vorrat</h2>
+          <button id="clear-pantry" class="link" type="button">Alle löschen</button>
+        </div>
+        <form id="add-form" class="add-row" autocomplete="off">
+          <input id="add-input" type="text" placeholder="z. B. Kichererbsen, Spinat" enterkeyhint="done" aria-label="Zutat">
+          <button class="btn-small" type="submit" aria-label="Hinzufügen">+</button>
+        </form>
+        <p class="hint">Mehrere Zutaten mit Komma trennen.</p>
+        <ul id="pantry" class="chips"></ul>
+        <p id="pantry-empty" class="empty">Noch keine Zutaten eingetragen.</p>
+        <p id="basics" class="hint"></p>
+      </div>
+
+      <div class="card">
+        <h2>Wünsche</h2>
+        <label class="field-label">Zeitaufwand</label>
+        <div class="segmented" id="seg-time">
+          <button type="button" data-value="20">20 min</button>
+          <button type="button" data-value="30">30 min</button>
+          <button type="button" data-value="45">45 min</button>
+          <button type="button" data-value="60">60 min</button>
+          <button type="button" data-value="any">egal</button>
+        </div>
+
+        <label class="field-label">Portionen</label>
+        <div class="stepper">
+          <button type="button" id="serv-minus" aria-label="Weniger">−</button>
+          <span id="serv-value">2</span>
+          <button type="button" id="serv-plus" aria-label="Mehr">+</button>
+        </div>
+
+        <label class="field-label">Zutaten</label>
+        <div class="segmented" id="seg-mode">
+          <button type="button" data-value="pantry">Nur Vorrat</button>
+          <button type="button" data-value="buy">Zukaufen ok</button>
+        </div>
+      </div>
+
+      <button id="go" class="btn-primary" type="button">Ideen holen</button>
+
+      <div id="loading" class="loading hidden">
+        <div class="spinner"></div>
+        <p id="loading-text">Claude recherchiert Rezepte …</p>
+        <p class="hint">Das dauert meist 20–60 Sekunden.</p>
+      </div>
+
+      <div id="error" class="error hidden"></div>
+
+      <section id="results" class="hidden">
+        <h2 class="section-title">Vorschläge</h2>
+        <div id="cards"></div>
+      </section>
+    </section>
+
+    <!-- Kochansicht -->
+    <section id="view-recipe" class="hidden">
+      <button id="back" class="back" type="button">‹ Zurück zu den Vorschlägen</button>
+      <div id="recipe-loading" class="loading hidden">
+        <div class="spinner"></div>
+        <p>Rezept wird geschrieben …</p>
+      </div>
+      <div id="recipe-error" class="error hidden"></div>
+      <article id="recipe"></article>
+    </section>
+  </main>
+  <script src="static/app.js"></script>
+</body>
+</html>

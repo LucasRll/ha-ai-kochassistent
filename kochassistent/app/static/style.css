@@ -1,0 +1,219 @@
+:root {
+  --bg: #f4f2ee;
+  --card: #ffffff;
+  --text: #1f2421;
+  --muted: #6b716d;
+  --line: #e3e0da;
+  --accent: #2f7d4f;
+  --accent-ink: #ffffff;
+  --accent-soft: #e3f1e8;
+  --warn: #b5541c;
+  --warn-soft: #fbeadf;
+  --danger: #b3261e;
+  --radius: 14px;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #141715;
+    --card: #1e2220;
+    --text: #e9ece9;
+    --muted: #9aa29d;
+    --line: #313733;
+    --accent: #5dbb84;
+    --accent-ink: #0e1a13;
+    --accent-soft: #23362a;
+    --warn: #f0a06b;
+    --warn-soft: #3a2a20;
+    --danger: #f2827a;
+  }
+}
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+#app { max-width: 720px; margin: 0 auto; padding: 16px 16px 48px; }
+.hidden { display: none !important; }
+
+h1 { font-size: 1.6rem; margin: 0; letter-spacing: -0.01em; }
+h2 { font-size: 1.1rem; margin: 0 0 10px; }
+.top { margin: 4px 2px 16px; }
+.sub { margin: 2px 0 0; color: var(--muted); }
+.section-title { margin: 24px 2px 10px; }
+
+.card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 16px;
+  margin-bottom: 14px;
+}
+.card-head { display: flex; justify-content: space-between; align-items: baseline; }
+.hint { color: var(--muted); font-size: 0.85rem; margin: 6px 0 0; }
+.empty { color: var(--muted); margin: 10px 0 0; }
+
+button { font: inherit; color: inherit; cursor: pointer; }
+.link { background: none; border: 0; color: var(--muted); font-size: 0.85rem; padding: 4px; }
+.link.confirm { color: var(--danger); font-weight: 600; }
+
+.add-row { display: flex; gap: 8px; }
+.add-row input {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+.add-row input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.btn-small {
+  width: 46px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 1.4rem;
+  line-height: 1;
+}
+
+.chips { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.chips li {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  background: var(--accent-soft);
+  border-radius: 999px;
+  padding: 4px 4px 4px 12px;
+}
+.chips li button {
+  border: 0;
+  background: none;
+  color: var(--muted);
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  font-size: 1.1rem;
+  line-height: 1;
+}
+
+.field-label { display: block; font-size: 0.85rem; color: var(--muted); margin: 12px 0 6px; }
+.field-label:first-of-type { margin-top: 0; }
+.segmented { display: flex; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 3px; }
+.segmented button {
+  flex: 1;
+  border: 0;
+  background: none;
+  padding: 8px 4px;
+  border-radius: 8px;
+  font-size: 0.9rem;
+  white-space: nowrap;
+}
+.segmented button.active { background: var(--card); box-shadow: 0 1px 3px rgba(0,0,0,.15); font-weight: 600; }
+
+.stepper { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); }
+.stepper button { border: 0; background: none; width: 44px; height: 40px; font-size: 1.3rem; }
+.stepper span { min-width: 32px; text-align: center; font-weight: 600; }
+
+.btn-primary {
+  width: 100%;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 600;
+  font-size: 1.05rem;
+  padding: 14px;
+}
+.btn-primary:disabled { opacity: .5; cursor: default; }
+
+.loading { text-align: center; padding: 28px 0 8px; }
+.loading p { margin: 8px 0 0; }
+.spinner {
+  width: 36px;
+  height: 36px;
+  margin: 0 auto;
+  border: 3px solid var(--line);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin 0.9s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.error {
+  background: var(--warn-soft);
+  color: var(--warn);
+  border-radius: var(--radius);
+  padding: 12px 14px;
+  margin-top: 14px;
+}
+.banner {
+  background: var(--warn-soft);
+  color: var(--warn);
+  border-radius: var(--radius);
+  padding: 12px 14px;
+  margin-bottom: 14px;
+}
+
+.suggestion {
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 14px 16px;
+  margin-bottom: 10px;
+}
+.suggestion:active { transform: scale(0.99); }
+.suggestion h3 { margin: 0 0 4px; font-size: 1.05rem; }
+.suggestion p { margin: 0; color: var(--muted); font-size: 0.92rem; }
+.meta { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.tag { font-size: 0.78rem; border-radius: 999px; padding: 2px 10px; background: var(--bg); border: 1px solid var(--line); }
+.tag.buy { background: var(--warn-soft); color: var(--warn); border-color: transparent; }
+
+.back { background: none; border: 0; color: var(--accent); padding: 6px 0 14px; font-weight: 600; }
+#recipe h1 { font-size: 1.5rem; }
+#recipe .meta { margin: 8px 0 18px; }
+.ingredients { list-style: none; padding: 0; margin: 0; }
+.ingredients li { display: flex; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--line); }
+.ingredients li:last-child { border-bottom: 0; }
+.ingredients .amount { min-width: 82px; color: var(--muted); }
+.ingredients .buy { color: var(--warn); font-size: 0.8rem; margin-left: auto; white-space: nowrap; }
+
+.steps { list-style: none; padding: 0; margin: 0; counter-reset: step; }
+.steps li {
+  counter-increment: step;
+  position: relative;
+  padding: 12px 12px 12px 52px;
+  border-radius: 12px;
+  margin-bottom: 8px;
+  background: var(--bg);
+  cursor: pointer;
+  font-size: 1.05rem;
+}
+.steps li::before {
+  content: counter(step);
+  position: absolute;
+  left: 12px;
+  top: 11px;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 700;
+  font-size: 0.9rem;
+  display: grid;
+  place-items: center;
+}
+.steps li.done { opacity: .45; text-decoration: line-through; }
+.steps li.done::before { content: "✓"; }
+.steps .dur { display: block; font-size: 0.8rem; color: var(--muted); margin-top: 4px; text-decoration: none; }
+.tips { margin: 0; padding-left: 20px; }
+.source a { color: var(--accent); word-break: break-word; }
