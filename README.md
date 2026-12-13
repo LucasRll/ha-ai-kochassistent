@@ -1,72 +1,74 @@
-# Kochassistent für Home Assistant
+# Kochassistent for Home Assistant
 
-> **Hinweis:** Dieses Projekt ist zu 100 % KI-generiert. Code, Oberfläche und Dokumentation hat Claude (Anthropic) geschrieben. Ein Mensch hat nur Anforderungen formuliert und das Ergebnis getestet.
+> **Note:** This project is 100% AI-generated. Claude (Anthropic) wrote the code, the user interface and the documentation. A human only defined the requirements and tested the result.
 
-Eine Home-Assistant-App, die aus eurem Vorrat vegane Gerichte vorschlägt. Die Rezepte recherchiert Claude im Web, und die App zeigt die Kochschritte an. Optional bindet sie Tandoor Recipes an: Die eigene Sammlung wird zuerst durchsucht, und gute Vorschläge lassen sich dort speichern.
+> **Language:** The app's interface, its recipe suggestions and its settings are in **German**. Claude is told to write the recipes in German with German units.
 
-## Funktionen
+A Home Assistant app that suggests vegan dishes based on the ingredients you have at home. Claude searches the web for recipes, and the app shows the cooking steps. It can also connect to Tandoor Recipes: the app searches your own collection first, and you can save good suggestions there.
 
-- **Vorrat** pflegen, mit Vorschlägen beim Tippen (bereits genutzte Zutaten, Tandoor-Lebensmittel, eingebaute Liste)
-- **Filter:** Art (Kochen, Backen, Kalt), Geschmack (herzhaft, süß), Zeitaufwand, Portionen, nur Vorrat oder Zukauf erlaubt
-- **Vorschläge** von Claude mit Websuche: streng vegan, mit Quelle, Zeit, Schwierigkeit und fehlenden Zutaten
-- **Kochansicht** mit Zutatenliste (vorhanden oder kaufen), abhakbaren Schritten und Bildschirm, der beim Kochen anbleibt
-- **Cache:** ausführliche Rezepte werden 7 Tage gespeichert und kosten beim erneuten Öffnen nichts
-- **Tandoor 2.x:** eigene Rezepte passend zum Vorrat finden, Claude-Rezepte mit Schlagwort und Bild speichern
-- Hell- und Dunkelmodus, für Handy optimiert, läuft über den Home-Assistant-Ingress (auch per Nabu Casa)
+## Features
 
-## Voraussetzungen
+- **Pantry** management, with suggestions while you type (ingredients you used before, foods from Tandoor, a built-in list)
+- **Filters:** type (cooking, baking, cold), taste (savory, sweet), time, servings, and whether to use only what you have or allow buying extras
+- **Suggestions** from Claude with web search: strictly vegan, with source, time, difficulty and missing ingredients
+- **Cooking view** with an ingredient list (have / need to buy), steps you can tick off, and a screen that stays on while you cook
+- **Cache:** detailed recipes are kept for 7 days, so opening them again costs nothing
+- **Tandoor 2.x:** finds your own recipes that match your pantry and saves Claude's recipes with a keyword and an image
+- Light and dark mode, built for phones, runs through Home Assistant Ingress (also via Nabu Casa)
 
-- Home Assistant OS oder Supervised (Apps werden benötigt)
-- Ein API-Key aus der [Claude Console](https://platform.claude.com). Die Abrechnung läuft nach Verbrauch: Eine Vorschlagsrunde mit Websuche kostet etwa 10–15 Cent, ein ausführliches Rezept etwa 1–3 Cent. Am besten setzt du dort ein Ausgabenlimit.
-- Optional: Tandoor Recipes 2.x mit einem API-Token (Einstellungen → API, Berechtigung „read write“)
+## Requirements
+
+- Home Assistant OS or Supervised (apps are required)
+- An API key from the [Claude Console](https://platform.claude.com). You pay per use: one round of suggestions with web search costs about 10–15 cents, and one detailed recipe costs about 1–3 cents. We recommend setting a spending limit there.
+- Optional: Tandoor Recipes 2.x with an API token (Settings → API, scope "read write")
 
 ## Installation
 
-1. In Home Assistant: **Einstellungen → Apps → App-Store → ⋮ (oben rechts) → Repositories**, dann `https://github.com/LucasRll/ha-ai-kochassistent` einfügen und hinzufügen.
-2. Die Seite neu laden. Unten erscheint **Kochassistent**. Öffnen und **Installieren** wählen (das Bauen dauert beim ersten Mal 1–2 Minuten).
-3. Im Tab **Konfiguration** den Claude API-Key eintragen und speichern.
-4. Die App **starten** und **In Seitenleiste anzeigen** aktivieren.
+1. In Home Assistant, go to **Settings → Apps → App store → ⋮ (top right) → Repositories**, paste `https://github.com/LucasRll/ha-ai-kochassistent` and add it.
+2. Reload the page. **Kochassistent** appears at the bottom. Open it and select **Install**. The first build takes 1–2 minutes.
+3. On the **Configuration** tab, enter your Claude API key and save.
+4. **Start** the app and turn on **Show in sidebar**.
 
-## Einstellungen
+## Configuration
 
-| Option | Standard | Bedeutung |
+| Option | Default | Description |
 |---|---|---|
-| Claude API-Key | – | Key aus der Claude Console |
-| Modell | `claude-sonnet-5-5` | Claude-Modell |
-| Anzahl Vorschläge | 4 | 3–5 Gerichte pro Anfrage |
-| Max. Websuchen | 3 | Begrenzt Kosten und Wartezeit |
-| Grundvorrat | Salz, Pfeffer, Öl … | Gilt immer als vorhanden |
-| Websuche auch beim Rezept | aus | Liest die Originalquelle für das Detailrezept nach |
-| Tandoor-Adresse | – | z. B. `http://192.168.1.50:8002`, leer = Tandoor aus |
-| Tandoor API-Token | – | Aus Tandoor: Einstellungen → API, Berechtigung „read write“ |
-| Tandoor-Schlagwort | `KI-Vorschlag` | Wird an gespeicherte Rezepte gehängt |
+| Claude API key | – | Key from the Claude Console |
+| Model | `claude-sonnet-5-5` | Claude model to use |
+| Number of suggestions | 4 | 3–5 dishes per request |
+| Max web searches | 3 | Limits cost and waiting time |
+| Pantry basics | Salt, pepper, oil … | Always treated as available |
+| Web search for full recipe | off | Re-reads the original source for the detailed recipe |
+| Tandoor URL | – | e.g. `http://192.168.1.50:8002`; leave empty to turn Tandoor off |
+| Tandoor API token | – | From Tandoor: Settings → API, scope "read write" |
+| Tandoor keyword | `KI-Vorschlag` | Added to every recipe saved from the app |
 
 ## Tandoor
 
-Wenn Tandoor eingerichtet ist, passiert Folgendes:
+When Tandoor is set up:
 
-- **Ideen holen** durchsucht zuerst deine Tandoor-Sammlung nach Rezepten mit möglichst vielen Vorratszutaten („Aus eurer Sammlung“). Claude bekommt diese Treffer mitgeteilt und schlägt dann andere Gerichte vor.
-- In der Kochansicht eines Claude-Vorschlags gibt es **In Tandoor speichern**. Das Rezept wird mit Zutaten, Schritten, Quelle, Bild der Quelle (wenn Tandoor eins findet) und dem Schlagwort angelegt. Gibt es schon ein Rezept mit gleichem Namen, wird es nicht doppelt angelegt.
+- **Ideen holen** ("get ideas") first searches your Tandoor collection for recipes that use as many pantry ingredients as possible. They are shown under "Aus eurer Sammlung" ("from your collection"). Claude gets the list of these matches and suggests different dishes.
+- In the cooking view of a Claude suggestion there is a **In Tandoor speichern** ("save to Tandoor") button. The recipe is saved with its ingredients, steps, source, an image from the source (if Tandoor finds one) and the keyword. If a recipe with the same name already exists, no duplicate is created.
 
-## Aufbau
+## Project structure
 
 ```
 kochassistent/
-├── config.yaml          App-Definition (Ingress, Optionen)
-├── Dockerfile           Python 3.13 Alpine, keine weiteren Abhängigkeiten
-├── translations/        Beschriftung der Optionen (de/en)
+├── config.yaml          App definition (Ingress, options)
+├── Dockerfile           Python 3.13 Alpine, no extra dependencies
+├── translations/        Labels for the options (de/en)
 └── app/
-    ├── server.py        HTTP-Server, REST-API, Speicherung in /data
-    ├── cook.py          Prompts, Antwortprüfung
-    ├── claude.py        Claude Messages API inkl. Websuche
-    ├── tandoor.py       Tandoor-2-API: Suche, Rezept lesen, Speichern
-    ├── ingredients.py   Eingebaute Zutatenliste für die Vorschläge
-    └── static/          Oberfläche (HTML/CSS/JS)
+    ├── server.py        HTTP server, REST API, storage in /data
+    ├── cook.py          Prompts, response validation
+    ├── claude.py        Claude Messages API including web search
+    ├── tandoor.py       Tandoor 2 API: search, read recipes, save
+    ├── ingredients.py   Built-in ingredient list for suggestions
+    └── static/          User interface (HTML/CSS/JS)
 ```
 
-Daten (Vorrat, letzte Vorschläge) liegen in `/data/kochassistent.json`, zwischengespeicherte Rezepte (7 Tage) in `/data/recipe_cache.json`. Beides ist in Home-Assistant-Backups enthalten.
-Die App nimmt nur Anfragen über den Home-Assistant-Ingress an. Es wird kein Port nach außen geöffnet, und die API-Keys gelangen nie in den Browser.
+The app stores its data in `/data/kochassistent.json` (pantry, last suggestions) and cached recipes (7 days) in `/data/recipe_cache.json`. Both are included in Home Assistant backups.
+The app only accepts requests through Home Assistant Ingress. It opens no ports, and the API keys never reach the browser.
 
-## Lizenz
+## License
 
-MIT, siehe [LICENSE](LICENSE).
+MIT, see [LICENSE](LICENSE).
