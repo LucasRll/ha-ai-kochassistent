@@ -7,7 +7,7 @@
 
 ## Tandoor (optional)
 
-Trage unter **Konfiguration** die Tandoor-Adresse (z. B. `http://192.168.178.65:8002`) und einen API-Token ein. Den Token erzeugst du in Tandoor unter Einstellungen → API, mit der Berechtigung „read write“. Danach die App neu starten.
+Trage unter **Konfiguration** die Tandoor-Adresse (z. B. `http://192.168.1.50:8002`) und einen API-Token ein. Den Token erzeugst du in Tandoor unter Einstellungen → API, mit der Berechtigung „read write“. Danach die App neu starten.
 
 ## Bedienung
 

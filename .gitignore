@@ -221,3 +221,17 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# --- Kochassistent ---
+# Lokale Testdaten (in Home Assistant liegen sie unter /data, nicht im Repo)
+/data/
+options.json
+kochassistent.json
+recipe_cache.json
+*.tmp
+
+# Editor und Betriebssystem
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
