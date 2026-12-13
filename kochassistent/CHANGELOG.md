@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.0
+
+- Eigenes AppArmor-Profil (`apparmor.txt`): Die App darf nur Python ausführen, ihren Code lesen, in /data schreiben und Netzwerkverbindungen aufbauen. Das erhöht die Sicherheitsbewertung in Home Assistant.
+- Python schreibt keine Bytecode-Dateien mehr in den App-Ordner
+
 ## 0.6.0
 
 - Vorschläge, deren ausführliches Rezept schon geschrieben wurde, zeigen das Symbol „Rezept vorhanden“

@@ -56,6 +56,7 @@ When Tandoor is set up:
 kochassistent/
 ├── config.yaml          App definition (Ingress, options)
 ├── Dockerfile           Python 3.13 Alpine, no extra dependencies
+├── apparmor.txt         AppArmor profile (only Python, /app read-only, /data, network)
 ├── translations/        Labels for the options (de/en)
 └── app/
     ├── server.py        HTTP server, REST API, storage in /data
@@ -67,7 +68,7 @@ kochassistent/
 ```
 
 The app stores its data in `/data/kochassistent.json` (pantry, last suggestions) and cached recipes (7 days) in `/data/recipe_cache.json`. Both are included in Home Assistant backups.
-The app only accepts requests through Home Assistant Ingress. It opens no ports, and the API keys never reach the browser.
+The app only accepts requests through Home Assistant Ingress. It opens no ports, and the API keys never reach the browser. A custom AppArmor profile restricts the container to what the app needs.
 
 ## License
 
