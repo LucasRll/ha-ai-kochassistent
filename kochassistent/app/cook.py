@@ -81,10 +81,15 @@ def _repair(settings: dict, raw: str, fmt: str, key: str) -> dict:
     return data
 
 
-def suggest(settings: dict, pantry: list[str], time_limit: str, servings: int, mode: str) -> dict:
+def suggest(settings: dict, pantry: list[str], time_limit: str, servings: int, mode: str,
+            avoid: list[str] | None = None) -> dict:
     if not pantry:
         raise ClaudeError("Der Vorrat ist leer. Bitte zuerst Zutaten eintragen.")
     count = int(settings.get("suggestion_count", 4))
+    avoid_text = ""
+    if avoid:
+        avoid_text = ("\nDiese Gerichte stehen schon in der eigenen Rezeptsammlung und werden separat angezeigt. "
+                      "Schlage etwas anderes vor:\n" + "\n".join(f"- {a}" for a in avoid[:10]) + "\n")
     prompt = f"""Vorhandene Zutaten:
 {chr(10).join('- ' + p for p in pantry)}
 
@@ -92,7 +97,7 @@ Wünsche:
 - Zeitaufwand: {TIME_TEXT.get(time_limit, TIME_TEXT['any'])}
 - Portionen: {servings}
 - {_mode_text(mode)}
-
+{avoid_text}
 Aufgabe: Recherchiere im Web nach passenden, gut bewerteten veganen Rezepten (bevorzugt deutschsprachige Quellen)
 und schlage genau {count} unterschiedliche Gerichte vor. Achte auf Abwechslung (z. B. Pfanne, Suppe, Ofen, Salat, Pasta).
 Halte die Zeitvorgabe ein. Gib für jedes Gericht die Quelle an, an der du dich orientiert hast.

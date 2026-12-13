@@ -217,3 +217,20 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .steps .dur { display: block; font-size: 0.8rem; color: var(--muted); margin-top: 4px; text-decoration: none; }
 .tips { margin: 0; padding-left: 20px; }
 .source a { color: var(--accent); word-break: break-word; }
+
+.actions { margin-top: 18px; }
+.btn-secondary {
+  width: 100%;
+  border: 1.5px solid var(--accent);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--accent);
+  font-weight: 600;
+  padding: 12px;
+}
+.btn-secondary:disabled { opacity: .5; cursor: default; }
+.actions .hint { text-align: center; }
+.actions a, .own-link a { color: var(--accent); font-weight: 600; }
+.tag.own { background: var(--accent-soft); border-color: transparent; }
+.mini-loading { display: flex; align-items: center; gap: 10px; color: var(--muted); padding: 6px 2px; }
+.mini-loading .spinner { width: 18px; height: 18px; border-width: 2px; margin: 0; }

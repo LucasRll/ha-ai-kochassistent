@@ -17,3 +17,12 @@ configuration:
   recipe_web_search:
     name: Websuche auch beim Rezept
     description: Lädt beim ausführlichen Rezept die Originalquelle nach. Genauer, aber langsamer und etwas teurer.
+  tandoor_url:
+    name: Tandoor-Adresse
+    description: Adresse deiner Tandoor-Instanz, z. B. http://192.168.178.65:8002. Leer lassen, um Tandoor nicht zu nutzen.
+  tandoor_token:
+    name: Tandoor API-Token
+    description: Token aus Tandoor unter Einstellungen → API, mit Berechtigung „read write“.
+  tandoor_keyword:
+    name: Tandoor-Schlagwort
+    description: Schlagwort für Rezepte, die aus der App gespeichert werden.

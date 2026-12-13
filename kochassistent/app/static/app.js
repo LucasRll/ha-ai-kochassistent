@@ -10,6 +10,8 @@ const state = {
   suggestions: [],
   prefsOfSuggestions: null,
   wakeLock: null,
+  tandoor: false,
+  current: null, // { recipe, description, own }
 };
 
 // ---------- kleine Helfer ----------
@@ -144,8 +146,9 @@ async function getSuggestions() {
     $("loading-text").textContent = loadingTexts[i];
   }, 6000);
   const prefs = { time: state.time, servings: state.servings, mode: state.mode };
+  const avoid = state.tandoor ? await searchOwn(prefs) : [];
   try {
-    const data = await api("api/suggestions", { method: "POST", body: prefs });
+    const data = await api("api/suggestions", { method: "POST", body: { ...prefs, avoid } });
     state.suggestions = data.suggestions;
     state.prefsOfSuggestions = { servings: prefs.servings, mode: prefs.mode };
     renderSuggestions();
@@ -157,6 +160,40 @@ async function getSuggestions() {
     clearInterval(loadingInterval);
     show($("loading"), false);
     $("go").disabled = $("pantry").children.length === 0;
+  }
+}
+
+// Eigene Sammlung in Tandoor durchsuchen (schnell, kostenlos). Gibt die Namen der Treffer zurück.
+async function searchOwn(prefs) {
+  show($("own"));
+  show($("own-note"), false);
+  $("own-cards").replaceChildren(el("div", { class: "mini-loading" }, el("div", { class: "spinner" }), "Durchsuche Tandoor …"));
+  try {
+    const data = await api("api/tandoor/search", { method: "POST", body: prefs });
+    renderOwn(data.recipes || []);
+    return (data.recipes || []).map((r) => r.title);
+  } catch (err) {
+    $("own-cards").replaceChildren();
+    $("own-note").textContent = `Tandoor: ${err.message}`;
+    show($("own-note"));
+    return [];
+  }
+}
+
+function renderOwn(recipes) {
+  const total = $("pantry").children.length;
+  const cards = recipes.map((r) =>
+    el("button", { class: "suggestion", type: "button", onclick: () => openOwnRecipe(r) },
+      el("h3", {}, r.title),
+      r.description ? el("p", {}, r.description) : null,
+      el("div", { class: "meta" },
+        el("span", { class: "tag own" }, `${r.matched.length} von ${total} Zutaten`),
+        r.time_minutes ? el("span", { class: "tag" }, `${r.time_minutes} min`) : null,
+        el("span", { class: "tag" }, "Tandoor"))));
+  $("own-cards").replaceChildren(...cards);
+  if (!cards.length) {
+    $("own-note").textContent = "Kein passendes Rezept in Tandoor gefunden.";
+    show($("own-note"));
   }
 }
 
@@ -175,23 +212,74 @@ function renderSuggestions() {
 }
 
 // ---------- Rezept ----------
-async function openRecipe(s) {
+function startRecipeView() {
   show($("view-home"), false);
   show($("view-recipe"));
   show($("recipe-error"), false);
+  show($("recipe-actions"), false);
   $("recipe").replaceChildren();
   show($("recipe-loading"));
+  state.current = null;
   window.scrollTo(0, 0);
+}
+
+async function openRecipe(s) {
+  startRecipeView();
   const prefs = state.prefsOfSuggestions || { servings: state.servings, mode: state.mode };
   try {
     const data = await api("api/recipe", { method: "POST", body: { suggestion: s, ...prefs } });
+    state.current = { recipe: data.recipe, description: s.description || "", own: false };
     renderRecipe(data.recipe);
+    if (state.tandoor) {
+      const btn = $("save-tandoor");
+      btn.disabled = false;
+      btn.textContent = "In Tandoor speichern";
+      show(btn);
+      $("save-status").replaceChildren();
+      show($("recipe-actions"));
+    }
     keepAwake();
   } catch (err) {
     $("recipe-error").textContent = err.message;
     show($("recipe-error"));
   } finally {
     show($("recipe-loading"), false);
+  }
+}
+
+async function openOwnRecipe(r) {
+  startRecipeView();
+  try {
+    const data = await api(`api/tandoor/recipe/${encodeURIComponent(r.id)}`);
+    state.current = { recipe: data.recipe, own: true };
+    renderRecipe(data.recipe);
+    show($("save-tandoor"), false);
+    $("save-status").replaceChildren(el("a", { href: data.recipe.tandoor_url, target: "_blank", rel: "noopener" }, "In Tandoor öffnen"));
+    show($("recipe-actions"));
+    keepAwake();
+  } catch (err) {
+    $("recipe-error").textContent = err.message;
+    show($("recipe-error"));
+  } finally {
+    show($("recipe-loading"), false);
+  }
+}
+
+async function saveToTandoor() {
+  if (!state.current || state.current.own) return;
+  const btn = $("save-tandoor");
+  btn.disabled = true;
+  btn.textContent = "Speichere …";
+  $("save-status").replaceChildren();
+  try {
+    const res = await api("api/tandoor/save", { method: "POST",
+      body: { recipe: state.current.recipe, description: state.current.description } });
+    btn.textContent = res.duplicate ? "Schon in Tandoor vorhanden" : "In Tandoor gespeichert ✓";
+    $("save-status").replaceChildren(el("a", { href: res.url, target: "_blank", rel: "noopener" }, "In Tandoor öffnen"));
+  } catch (err) {
+    btn.disabled = false;
+    btn.textContent = "In Tandoor speichern";
+    $("save-status").textContent = err.message;
   }
 }
 
@@ -204,7 +292,7 @@ function renderRecipe(r) {
   $("recipe").replaceChildren(
     el("h1", {}, r.title),
     el("div", { class: "meta" },
-      el("span", { class: "tag" }, `${r.servings} Portion${r.servings === 1 ? "" : "en"}`),
+      r.servings ? el("span", { class: "tag" }, `${r.servings} Portion${r.servings === 1 ? "" : "en"}`) : null,
       r.time_minutes ? el("span", { class: "tag" }, `${r.time_minutes} min`) : null),
     el("div", { class: "card" },
       el("h2", {}, "Zutaten"),
@@ -226,7 +314,8 @@ function backToHome() {
   releaseWake();
   show($("view-recipe"), false);
   show($("view-home"));
-  if (state.suggestions.length) $("results").scrollIntoView({ block: "start" });
+  const anchor = !$("own").classList.contains("hidden") ? $("own") : $("results");
+  if (state.suggestions.length || !$("own").classList.contains("hidden")) anchor.scrollIntoView({ block: "start" });
 }
 
 // Bildschirm beim Kochen anlassen (wo der Browser es unterstützt)
@@ -259,6 +348,7 @@ async function init() {
   $("clear-pantry").addEventListener("click", clearPantry);
   $("go").addEventListener("click", getSuggestions);
   $("back").addEventListener("click", backToHome);
+  $("save-tandoor").addEventListener("click", saveToTandoor);
 
   try {
     const [status, pantry, last] = await Promise.all([api("api/status"), api("api/pantry"), api("api/last")]);
@@ -266,6 +356,7 @@ async function init() {
       $("banner").textContent = "Es ist noch kein Claude API-Key eingetragen. Bitte in Home Assistant unter Einstellungen → Apps → Kochassistent → Konfiguration ergänzen.";
       show($("banner"));
     }
+    state.tandoor = !!status.tandoor;
     if (status.basics) $("basics").textContent = `Immer vorhanden: ${status.basics}`;
     renderPantry(pantry.pantry);
     if (last.last && last.last.suggestions) {

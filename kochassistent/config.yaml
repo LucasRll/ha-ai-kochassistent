@@ -1,5 +1,5 @@
 name: Kochassistent
-version: "0.1.0"
+version: "0.2.0"
 slug: kochassistent
 description: Vegane Rezeptideen aus eurem Vorrat – recherchiert von Claude
 url: https://github.com/LucasRll/ha-ai-kochassistent
@@ -19,6 +19,9 @@ options:
   max_web_searches: 3
   pantry_basics: "Salz, Pfeffer, Pflanzenöl, Wasser, Zucker, gängige getrocknete Gewürze"
   recipe_web_search: false
+  tandoor_url: ""
+  tandoor_token: ""
+  tandoor_keyword: KI-Vorschlag
 schema:
   api_key: password?
   model: str
@@ -26,3 +29,6 @@ schema:
   max_web_searches: int(1,10)
   pantry_basics: str
   recipe_web_search: bool
+  tandoor_url: str?
+  tandoor_token: password?
+  tandoor_keyword: str?

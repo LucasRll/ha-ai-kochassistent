@@ -12,6 +12,7 @@ from urllib.parse import urlparse
 
 import cook
 from claude import ClaudeError
+from tandoor import Tandoor, TandoorError
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("kochassistent")
@@ -30,6 +31,9 @@ DEFAULTS = {
     "max_web_searches": 3,
     "pantry_basics": "Salz, Pfeffer, Pflanzenöl, Wasser, Zucker, gängige getrocknete Gewürze",
     "recipe_web_search": False,
+    "tandoor_url": "",
+    "tandoor_token": "",
+    "tandoor_keyword": "KI-Vorschlag",
 }
 
 
@@ -42,6 +46,21 @@ def load_settings() -> dict:
     except ValueError:
         log.error("options.json ist kein gültiges JSON")
     return settings
+
+
+def get_tandoor(settings: dict):
+    url = (settings.get("tandoor_url") or "").strip()
+    token = (settings.get("tandoor_token") or "").strip()
+    if not url or not token:
+        return None
+    if not url.startswith(("http://", "https://")):
+        url = "http://" + url
+    return Tandoor(url, token, settings.get("tandoor_keyword") or "")
+
+
+def have_names(settings: dict, pantry: list[str]) -> list[str]:
+    basics = [b.strip() for b in (settings.get("pantry_basics") or "").split(",") if b.strip()]
+    return pantry + basics
 
 
 class Store:
@@ -104,7 +123,7 @@ STORE = Store(DATA_DIR / "kochassistent.json")
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "Kochassistent/0.1"
+    server_version = "Kochassistent/0.2"
 
     def log_message(self, fmt, *args):
         log.debug("%s - %s", self.client_address[0], fmt % args)
@@ -166,11 +185,23 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/status":
             s = load_settings()
             return self._json({"configured": bool(s.get("api_key")), "model": s.get("model"),
-                               "basics": s.get("pantry_basics")})
+                               "basics": s.get("pantry_basics"), "tandoor": get_tandoor(s) is not None})
         if path == "/api/pantry":
             return self._json({"pantry": STORE.pantry()})
         if path == "/api/last":
             return self._json({"last": STORE.last()})
+        if path.startswith("/api/tandoor/recipe/"):
+            settings = load_settings()
+            client = get_tandoor(settings)
+            if not client:
+                return self._error("Tandoor ist nicht eingerichtet")
+            try:
+                recipe_id = int(path.rsplit("/", 1)[-1])
+                return self._json({"recipe": client.get_recipe(recipe_id, have_names(settings, STORE.pantry_names()))})
+            except ValueError:
+                return self._error("Ungültige Rezept-ID")
+            except TandoorError as err:
+                return self._error(str(err), 502)
         self.send_error(404)
 
     def do_POST(self):
@@ -189,8 +220,9 @@ class Handler(BaseHTTPRequestHandler):
 
         if path == "/api/suggestions":
             prefs = self._prefs(body)
+            avoid = [str(a)[:120] for a in body.get("avoid") or [] if str(a).strip()][:10]
             try:
-                result = cook.suggest(load_settings(), STORE.pantry_names(), **prefs)
+                result = cook.suggest(load_settings(), STORE.pantry_names(), **prefs, avoid=avoid)
             except ClaudeError as err:
                 return self._error(str(err), 502)
             STORE.set_last({"prefs": prefs, "suggestions": result["suggestions"]})
@@ -207,6 +239,29 @@ class Handler(BaseHTTPRequestHandler):
             except ClaudeError as err:
                 return self._error(str(err), 502)
             return self._json(result)
+
+        if path == "/api/tandoor/search":
+            client = get_tandoor(load_settings())
+            if not client:
+                return self._json({"recipes": []})
+            prefs = self._prefs(body)
+            minutes = None if prefs["time_limit"] == "any" else int(prefs["time_limit"])
+            try:
+                return self._json({"recipes": client.search(STORE.pantry_names(), minutes)})
+            except TandoorError as err:
+                return self._error(str(err), 502)
+
+        if path == "/api/tandoor/save":
+            client = get_tandoor(load_settings())
+            if not client:
+                return self._error("Tandoor ist nicht eingerichtet")
+            recipe = body.get("recipe")
+            if not isinstance(recipe, dict):
+                return self._error("Kein Rezept übergeben")
+            try:
+                return self._json(client.save(recipe, str(body.get("description") or "")))
+            except TandoorError as err:
+                return self._error(str(err), 502)
 
         self.send_error(404)
 
@@ -235,8 +290,9 @@ class Handler(BaseHTTPRequestHandler):
 
 def main():
     settings = load_settings()
-    log.info("Kochassistent startet auf Port %s (Modell: %s, API-Key %s)", PORT, settings["model"],
-             "vorhanden" if settings.get("api_key") else "FEHLT")
+    log.info("Kochassistent startet auf Port %s (Modell: %s, API-Key %s, Tandoor %s)", PORT, settings["model"],
+             "vorhanden" if settings.get("api_key") else "FEHLT",
+             settings.get("tandoor_url") if get_tandoor(settings) else "aus")
     ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()
 
 

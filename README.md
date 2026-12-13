@@ -20,6 +20,16 @@ Eine Home-Assistant-App, die aus eurem Vorrat vegane Gerichte vorschlägt. Die R
 | Max. Websuchen | 3 | Begrenzt Kosten und Wartezeit |
 | Grundvorrat | Salz, Pfeffer, Öl … | Gilt immer als vorhanden |
 | Websuche auch beim Rezept | aus | Liest die Originalquelle für das Detailrezept nach |
+| Tandoor-Adresse | – | z. B. `http://192.168.178.65:8002`, leer = Tandoor aus |
+| Tandoor API-Token | – | Aus Tandoor: Einstellungen → API, Berechtigung „read write“ |
+| Tandoor-Schlagwort | `KI-Vorschlag` | Wird an gespeicherte Rezepte gehängt |
+
+## Tandoor
+
+Wenn Tandoor eingerichtet ist, passiert Folgendes:
+
+- **Ideen holen** durchsucht zuerst deine Tandoor-Sammlung nach Rezepten mit möglichst vielen Vorratszutaten („Aus eurer Sammlung“). Claude bekommt diese Treffer mitgeteilt und schlägt dann andere Gerichte vor.
+- In der Kochansicht eines Claude-Vorschlags gibt es **In Tandoor speichern**. Das Rezept wird mit Zutaten, Schritten, Quelle, Bild der Quelle (wenn Tandoor eins findet) und dem Schlagwort angelegt. Gibt es schon ein Rezept mit gleichem Namen, wird es nicht doppelt angelegt.
 
 ## Aufbau
 
@@ -32,6 +42,7 @@ kochassistent/
     ├── server.py        HTTP-Server, REST-API, Speicherung in /data
     ├── cook.py          Prompts, Antwortprüfung
     ├── claude.py        Claude Messages API inkl. Websuche
+    ├── tandoor.py       Tandoor-2-API: Suche, Rezept lesen, Speichern
     └── static/          Oberfläche (HTML/CSS/JS)
 ```
 

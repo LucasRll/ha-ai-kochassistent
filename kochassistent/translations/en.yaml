@@ -17,3 +17,12 @@ configuration:
   recipe_web_search:
     name: Web search for full recipe
     description: Re-reads the original source for the detailed recipe. More accurate, slower, slightly more expensive.
+  tandoor_url:
+    name: Tandoor URL
+    description: Address of your Tandoor instance. Leave empty to disable Tandoor.
+  tandoor_token:
+    name: Tandoor API token
+    description: Token from Tandoor settings → API with "read write" scope.
+  tandoor_keyword:
+    name: Tandoor keyword
+    description: Keyword added to recipes saved from the app.
