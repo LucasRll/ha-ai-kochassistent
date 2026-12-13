@@ -67,7 +67,8 @@ class Tandoor:
         self.keyword = (keyword or "").strip()
 
     # ---------- HTTP ----------
-    def _request(self, method: str, path: str, params=None, body=None, raw_body=None, content_type=None):
+    def _request(self, method: str, path: str, params=None, body=None, raw_body=None, content_type=None,
+                 timeout: float = TIMEOUT_S):
         url = f"{self.base}{path}"
         if params:
             url += "?" + urllib.parse.urlencode(params, doseq=True)
@@ -81,7 +82,7 @@ class Tandoor:
             headers["Content-Type"] = content_type
         req = urllib.request.Request(url, data=data, method=method, headers=headers)
         try:
-            with urllib.request.urlopen(req, timeout=TIMEOUT_S) as resp:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
                 text = resp.read().decode("utf-8")
                 return json.loads(text) if text else None
         except urllib.error.HTTPError as err:
@@ -104,6 +105,11 @@ class Tandoor:
 
     def recipe_url(self, recipe_id) -> str:
         return f"{self.base}/recipe/{recipe_id}"
+
+    def food_names(self, query: str, limit: int = 10) -> list[str]:
+        """Lebensmittelnamen aus Tandoor für die Autovervollständigung (kurzer Timeout)."""
+        data = self._request("GET", "/api/food/", {"query": query, "page_size": limit}, timeout=4)
+        return [str(f.get("name", "")).strip() for f in self._results(data) if f.get("name")]
 
     # ---------- Suche in der eigenen Sammlung ----------
     def _food_ids(self, name: str) -> list[int]:

@@ -74,6 +74,7 @@ function renderPantry(items) {
 
 async function addItems(e) {
   e.preventDefault();
+  closeAc();
   const input = $("add-input");
   const name = input.value.trim();
   if (!name) return;
@@ -108,6 +109,88 @@ function resetClear() {
   const btn = $("clear-pantry");
   btn.classList.remove("confirm");
   btn.textContent = "Alle löschen";
+}
+
+// ---------- Autovervollständigung ----------
+const ac = { items: [], active: -1, seq: 0, timer: null };
+const SOURCE_LABEL = { history: "schon genutzt", tandoor: "Tandoor", builtin: "" };
+
+function currentSegment() {
+  const v = $("add-input").value;
+  return v.slice(v.lastIndexOf(",") + 1).trim();
+}
+
+function onAcInput() {
+  clearTimeout(ac.timer);
+  const q = currentSegment();
+  if (!q) return closeAc();
+  ac.timer = setTimeout(() => fetchAc(q), 120);
+}
+
+async function fetchAc(q) {
+  const seq = ++ac.seq;
+  try {
+    const data = await api(`api/ingredients?q=${encodeURIComponent(q)}`);
+    if (seq !== ac.seq || currentSegment() !== q) return; // veraltete Antwort
+    renderAc(data.suggestions || [], q);
+  } catch (_) { closeAc(); }
+}
+
+function highlight(name, q) {
+  const i = name.toLowerCase().indexOf(q.toLowerCase());
+  if (i < 0) return [name];
+  return [name.slice(0, i), el("mark", {}, name.slice(i, i + q.length)), name.slice(i + q.length)];
+}
+
+function renderAc(items, q) {
+  ac.items = items;
+  ac.active = -1;
+  const list = $("ac-list");
+  list.replaceChildren(...items.map((it, idx) => {
+    const li = el("li", { role: "option", id: `ac-${idx}` },
+      el("span", {}, highlight(it.name, q)),
+      SOURCE_LABEL[it.source] ? el("span", { class: "ac-src" }, SOURCE_LABEL[it.source]) : null);
+    // pointerdown statt click: Fokus bleibt im Eingabefeld, Tastatur bleibt offen
+    li.addEventListener("pointerdown", (e) => { e.preventDefault(); pickAc(idx); });
+    return li;
+  }));
+  show(list, items.length > 0);
+  $("add-input").setAttribute("aria-expanded", items.length > 0 ? "true" : "false");
+}
+
+function closeAc() {
+  ac.items = [];
+  ac.active = -1;
+  ac.seq++;
+  show($("ac-list"), false);
+  $("add-input").setAttribute("aria-expanded", "false");
+}
+
+function moveAc(delta) {
+  if (!ac.items.length) return;
+  ac.active = (ac.active + delta + ac.items.length) % ac.items.length;
+  [...$("ac-list").children].forEach((li, i) => li.classList.toggle("active", i === ac.active));
+  $("ac-list").children[ac.active].scrollIntoView({ block: "nearest" });
+  $("add-input").setAttribute("aria-activedescendant", `ac-${ac.active}`);
+}
+
+function pickAc(idx) {
+  const it = ac.items[idx];
+  if (!it) return;
+  const input = $("add-input");
+  const v = input.value;
+  const cut = v.lastIndexOf(",");
+  input.value = (cut >= 0 ? v.slice(0, cut + 1) + " " : "") + it.name;
+  closeAc();
+  $("add-form").requestSubmit();
+}
+
+function onAcKey(e) {
+  if ($("ac-list").classList.contains("hidden")) return;
+  if (e.key === "ArrowDown") { e.preventDefault(); moveAc(1); }
+  else if (e.key === "ArrowUp") { e.preventDefault(); moveAc(-1); }
+  else if (e.key === "Enter" && ac.active >= 0) { e.preventDefault(); pickAc(ac.active); }
+  else if (e.key === "Escape") { closeAc(); }
 }
 
 // ---------- Wünsche ----------
@@ -364,6 +447,9 @@ async function init() {
   $("serv-minus").addEventListener("click", () => setServings(state.servings - 1));
   $("serv-plus").addEventListener("click", () => setServings(state.servings + 1));
   $("add-form").addEventListener("submit", addItems);
+  $("add-input").addEventListener("input", onAcInput);
+  $("add-input").addEventListener("keydown", onAcKey);
+  $("add-input").addEventListener("blur", () => setTimeout(closeAc, 150));
   $("clear-pantry").addEventListener("click", clearPantry);
   $("go").addEventListener("click", getSuggestions);
   $("back").addEventListener("click", backToHome);

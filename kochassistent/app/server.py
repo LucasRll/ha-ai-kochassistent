@@ -10,9 +10,10 @@ import time
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 import cook
+from ingredients import BUILTIN
 from claude import ClaudeError
 from tandoor import Tandoor, TandoorError
 
@@ -129,7 +130,7 @@ class Store:
     def __init__(self, path: Path):
         self.path = path
         self.lock = threading.Lock()
-        self.data = {"pantry": [], "last": None}
+        self.data = {"pantry": [], "last": None, "history": {}}
         try:
             self.data.update(json.loads(path.read_text("utf-8")))
         except FileNotFoundError:
@@ -157,9 +158,15 @@ class Store:
                 if name and name.casefold() not in existing:
                     self.data["pantry"].append({"id": uuid.uuid4().hex[:8], "name": name})
                     existing.add(name.casefold())
+                    history = self.data.setdefault("history", {})
+                    history[name] = history.get(name, 0) + 1
             self.data["pantry"].sort(key=lambda p: p["name"].casefold())
             self._save()
             return list(self.data["pantry"])
+
+    def history(self) -> dict:
+        with self.lock:
+            return dict(self.data.get("history") or {})
 
     def remove(self, item_id: str | None) -> list[dict]:
         with self.lock:
@@ -176,6 +183,62 @@ class Store:
         with self.lock:
             self.data["last"] = value
             self._save()
+
+
+_FOOD_CACHE: dict = {}
+_FOOD_CACHE_LOCK = threading.Lock()
+
+
+def tandoor_foods(client, query: str) -> list[str]:
+    """Tandoor-Lebensmittel zur Eingabe, 10 Minuten zwischengespeichert. Fehler werden ignoriert."""
+    key = query.casefold()
+    with _FOOD_CACHE_LOCK:
+        hit = _FOOD_CACHE.get(key)
+        if hit and time.time() - hit[0] < 600:
+            return hit[1]
+    try:
+        names = client.food_names(query)
+    except TandoorError:
+        names = []
+    with _FOOD_CACHE_LOCK:
+        if len(_FOOD_CACHE) > 500:
+            _FOOD_CACHE.clear()
+        _FOOD_CACHE[key] = (time.time(), names)
+    return names
+
+
+def suggest_ingredients(query: str, pantry: list[str], history: dict, tandoor_names: list[str],
+                        limit: int = 8) -> list[dict]:
+    q = query.strip().casefold()
+    if not q:
+        return []
+    in_pantry = {p.casefold() for p in pantry}
+
+    def rank(name: str):
+        n = name.casefold()
+        if n.startswith(q):
+            return 0
+        if any(word.startswith(q) for word in n.replace("-", " ").replace("(", " ").split()):
+            return 1
+        if q in n:
+            return 2
+        return None
+
+    candidates = {}
+    sources = ([(n, "history", -c) for n, c in history.items()]
+               + [(n, "tandoor", 0) for n in tandoor_names]
+               + [(n, "builtin", 0) for n in BUILTIN])
+    source_order = {"history": 0, "tandoor": 1, "builtin": 2}
+    for name, source, weight in sources:
+        key = name.casefold()
+        if key in in_pantry or key in candidates:
+            continue
+        r = rank(name)
+        if r is None:
+            continue
+        candidates[key] = (r, source_order[source], weight, len(name), name, source)
+    ordered = sorted(candidates.values(), key=lambda c: (c[0], c[1], c[2], c[3], c[4].casefold()))
+    return [{"name": c[4], "source": c[5]} for c in ordered[:limit]]
 
 
 DATA_DIR.mkdir(parents=True, exist_ok=True)
@@ -249,6 +312,13 @@ class Handler(BaseHTTPRequestHandler):
                                "basics": s.get("pantry_basics"), "tandoor": get_tandoor(s) is not None})
         if path == "/api/pantry":
             return self._json({"pantry": STORE.pantry()})
+        if path == "/api/ingredients":
+            query = (parse_qs(urlparse(self.path).query).get("q") or [""])[0][:60]
+            settings = load_settings()
+            client = get_tandoor(settings)
+            remote = tandoor_foods(client, query) if client and len(query.strip()) >= 2 else []
+            return self._json({"suggestions": suggest_ingredients(query, STORE.pantry_names(),
+                                                                  STORE.history(), remote)})
         if path == "/api/last":
             return self._json({"last": STORE.last()})
         if path.startswith("/api/tandoor/recipe/"):

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0
+
+- Vorschläge beim Eintippen von Zutaten (Autovervollständigung)
+- Quellen: bereits genutzte Zutaten (häufigste zuerst), Lebensmittel aus Tandoor, eingebaute Liste mit rund 250 veganen Zutaten
+- Auswahl per Antippen oder mit Pfeiltasten und Enter; funktioniert auch hinter einem Komma
+
 ## 0.4.0
 
 - Neuer Filter „Art“: Egal, Kochen, Backen, Kalt

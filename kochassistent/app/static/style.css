@@ -236,3 +236,35 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .mini-loading .spinner { width: 18px; height: 18px; border-width: 2px; margin: 0; }
 .cache-note { margin: -10px 0 16px; }
 .link.inline { padding: 0; font-size: inherit; color: var(--accent); text-decoration: underline; }
+
+/* Autovervollständigung */
+.ac-wrap { position: relative; flex: 1; min-width: 0; display: flex; }
+.ac-wrap input { width: 100%; }
+.ac-list {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 10;
+  list-style: none;
+  margin: 0;
+  padding: 4px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 8px 24px rgba(0,0,0,.14);
+  max-height: 320px;
+  overflow-y: auto;
+}
+.ac-list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.ac-list li.active, .ac-list li:hover { background: var(--accent-soft); }
+.ac-list mark { background: none; color: inherit; font-weight: 700; }
+.ac-src { font-size: 0.75rem; color: var(--muted); white-space: nowrap; }

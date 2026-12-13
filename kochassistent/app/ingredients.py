@@ -1,0 +1,42 @@
+"""Eingebaute Liste gängiger veganer Zutaten für die Autovervollständigung."""
+
+INGREDIENTS = """
+Ahornsirup, Agavendicksaft, Ananas, Apfel, Apfelessig, Aprikosen, Artischocken, Aubergine, Avocado,
+Backpulver, Balsamico, Bananen, Basilikum, Basmatireis, Birnen, Blätterteig, Blaubeeren, Blumenkohl, Bohnen weiß,
+Borlottibohnen, Brokkoli, Brot, Brötchen, Buchweizen, Bulgur, Butterbohnen,
+Cashewkerne, Cashewmus, Champignons, Chiasamen, Chili, Chiliflocken, Chinakohl, Ciabatta, Couscous, Cranberries,
+Currypaste rot, Currypaste grün, Currypulver,
+Datteln, Dill, Dinkelmehl,
+Edamame, Eisbergsalat, Erbsen, Erbsen TK, Erdbeeren, Erdnüsse, Erdnussbutter, Essig,
+Feigen, Feldsalat, Fenchel, Frühlingszwiebeln,
+Garam Masala, Gemüsebrühe, Gnocchi, Grünkohl, Gurke,
+Haferdrink, Haferflocken, Haferflocken zart, Haferkleie, Hefe frisch, Hefe trocken, Hefeflocken, Himbeeren, Hirse,
+Hokkaido-Kürbis, Holunder,
+Ingwer,
+Jackfruit, Joghurt (pflanzlich), Johannisbeeren,
+Kaffee, Kakao, Kapern, Kardamom, Karotten, Kartoffeln, Kartoffeln festkochend, Kartoffeln mehligkochend,
+Kichererbsen, Kichererbsen (Dose), Kichererbsenmehl, Kidneybohnen, Kirschen, Kiwi, Knoblauch, Knollensellerie,
+Kohlrabi, Kokosblütenzucker, Kokosmilch, Kokosöl, Kokosraspeln, Koriander frisch, Koriander gemahlen, Kreuzkümmel,
+Kräuter der Provence, Kurkuma, Kürbiskerne,
+Lasagneplatten, Lauch, Leinsamen, Limetten, Linsen braun, Linsen rot, Linsen schwarz (Beluga), Lorbeerblätter,
+Mais, Mais (Dose), Mandarinen, Mandeldrink, Mandeln, Mandelmus, Mango, Mangold, Margarine (vegan), Maronen,
+Mehl (Typ 405), Mehl (Typ 550), Mehl (Typ 1050), Melone, Minze, Miso, Möhren, Mungbohnen, Muskatnuss,
+Nektarinen, Nudeln, Nudeln Vollkorn,
+Oliven grün, Oliven schwarz, Olivenöl, Orangen, Oregano,
+Pak Choi, Paniermehl, Paprika gelb, Paprika grün, Paprika rot, Paprikapulver edelsüß, Paprikapulver geräuchert,
+Paprikapulver scharf, Pastinaken, Penne, Petersilie, Pfeffer, Pfirsiche, Pflaumen, Pilze, Pinienkerne, Pistazien,
+Polenta, Porree, Puderzucker, Quinoa,
+Radieschen, Rapsöl, Reis, Reisessig, Reisnudeln, Rhabarber, Romanasalat, Rosenkohl, Rosinen, Rosmarin, Rote Bete,
+Rotkohl, Rucola,
+Sahne (pflanzlich), Salat, Salbei, Salz, Saure Gurken, Schalotten, Schnittlauch, Seidentofu, Sellerie, Senf,
+Sesam, Sesamöl, Sojadrink, Sojageschnetzeltes, Sojajoghurt, Sojasauce, Sonnenblumenkerne, Sonnenblumenöl,
+Spaghetti, Spargel grün, Spargel weiß, Speisestärke, Spinat, Spinat TK, Spitzkohl, Sprossen, Steckrübe,
+Süßkartoffeln,
+Tahini, Tempeh, Thymian, Tofu, Tofu geräuchert, Tomaten, Tomaten (Dose), Tomaten getrocknet, Tomatenmark,
+Tortilla-Wraps, Trauben,
+Vanille, Vanillezucker, Vollkornmehl, Vollkornreis,
+Walnüsse, Wasabi, Weißkohl, Weißweinessig, Wirsing,
+Zimt, Zitronen, Zitronensaft, Zucchini, Zucker, Zucker braun, Zuckerschoten, Zwiebeln, Zwiebeln rot
+"""
+
+BUILTIN = sorted({i.strip() for i in INGREDIENTS.replace("\n", " ").split(",") if i.strip()}, key=str.casefold)
