@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.0
+
+- Vorschläge, deren ausführliches Rezept schon geschrieben wurde, zeigen das Symbol „Rezept vorhanden“
+
 ## 0.5.0
 
 - Vorschläge beim Eintippen von Zutaten (Autovervollständigung)

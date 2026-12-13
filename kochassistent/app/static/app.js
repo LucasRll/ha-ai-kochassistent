@@ -289,12 +289,30 @@ function renderOwn(recipes) {
   }
 }
 
+// Kleines Buch-Icon mit Haken: Rezept wurde schon geschrieben und liegt im Cache
+function cachedBadge() {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("class", "icon");
+  for (const d of ["M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5z", "M5 19.5A1.5 1.5 0 0 0 6.5 21H19",
+                   "M9 10.5l2 2 4-4"]) {
+    const path = document.createElementNS(ns, "path");
+    path.setAttribute("d", d);
+    svg.append(path);
+  }
+  return el("span", { class: "tag cached", title: "Das Rezept wurde schon geschrieben und öffnet sich sofort, ohne Kosten." },
+    svg, "Rezept vorhanden");
+}
+
 function renderSuggestions() {
   const cards = state.suggestions.map((s) =>
     el("button", { class: "suggestion", type: "button", onclick: () => openRecipe(s) },
       el("h3", {}, s.title),
       el("p", {}, s.description),
       el("div", { class: "meta" },
+        s.cached ? cachedBadge() : null,
         s.time_minutes ? el("span", { class: "tag" }, `${s.time_minutes} min`) : null,
         s.difficulty ? el("span", { class: "tag" }, s.difficulty) : null,
         s.source_name ? el("span", { class: "tag" }, s.source_name) : null,
@@ -321,6 +339,7 @@ async function openRecipe(s, refresh = false) {
   try {
     const data = await api("api/recipe", { method: "POST", body: { suggestion: s, ...prefs, refresh } });
     state.current = { recipe: data.recipe, description: s.description || "", own: false };
+    if (!s.cached) { s.cached = true; renderSuggestions(); }
     renderRecipe(data.recipe);
     if (data.cached_at) {
       const when = new Date(data.cached_at * 1000).toLocaleString("de-DE",

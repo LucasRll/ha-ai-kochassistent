@@ -112,6 +112,12 @@ class RecipeCache:
             tmp.replace(self.path)
 
 
+def mark_cached(suggestions: list, servings: int, mode: str, model: str) -> list:
+    """Ergänzt bei jedem Vorschlag, ob das ausführliche Rezept schon im Cache liegt."""
+    return [{**sg, "cached": CACHE.get(RecipeCache.key(sg, servings, mode, model)) is not None}
+            for sg in suggestions or []]
+
+
 def refresh_have(recipe: dict, names: list[str]) -> dict:
     """Markiert Zutaten neu als vorhanden/kaufen, weil sich der Vorrat seit dem Cachen geändert haben kann."""
     lowered = [n.casefold().strip() for n in names if n.strip()]
@@ -320,7 +326,12 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"suggestions": suggest_ingredients(query, STORE.pantry_names(),
                                                                   STORE.history(), remote)})
         if path == "/api/last":
-            return self._json({"last": STORE.last()})
+            last = STORE.last()
+            if last and last.get("suggestions"):
+                prefs = last.get("prefs") or {}
+                last = {**last, "suggestions": mark_cached(last["suggestions"], int(prefs.get("servings", 2)),
+                                                           prefs.get("mode", "pantry"), load_settings()["model"])}
+            return self._json({"last": last})
         if path.startswith("/api/tandoor/recipe/"):
             settings = load_settings()
             client = get_tandoor(settings)
@@ -357,6 +368,8 @@ class Handler(BaseHTTPRequestHandler):
             except ClaudeError as err:
                 return self._error(str(err), 502)
             STORE.set_last({"prefs": prefs, "suggestions": result["suggestions"]})
+            result["suggestions"] = mark_cached(result["suggestions"], prefs["servings"], prefs["mode"],
+                                                load_settings()["model"])
             return self._json(result)
 
         if path == "/api/recipe":
