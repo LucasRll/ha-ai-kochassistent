@@ -1,4 +1,4 @@
-# Kochassistent for Home Assistant
+# <img src="kochassistent/icon.png" alt="" width="40" align="center"> Kochassistent for Home Assistant
 
 > **Note:** This project is 100% AI-generated. Claude (Anthropic) wrote the code, the user interface and the documentation. A human only defined the requirements and tested the result.
 
@@ -60,6 +60,7 @@ When Tandoor is set up:
 kochassistent/
 ├── config.yaml          App definition (Ingress, options)
 ├── Dockerfile           Python 3.13 Alpine, no extra dependencies
+├── icon.png, logo.png Icon and logo shown in Home Assistant (sources in assets/*.svg)
 ├── apparmor.txt         AppArmor profile (only Python, /app read-only, /data, network)
 ├── translations/        Labels for the options (de/en)
 └── app/

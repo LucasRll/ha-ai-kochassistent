@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.2
+
+- App-Icon und Logo für die Anzeige in Home Assistant
+
 ## 0.8.1
 
 Code-Review ohne neue Funktionen:
