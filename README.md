@@ -4,6 +4,8 @@
 
 > **Language:** The app's interface, its recipe suggestions and its settings are in **German**. Claude is told to write the recipes in German with German units.
 
+[![CI](https://github.com/LucasRll/ha-ai-kochassistent/actions/workflows/ci.yml/badge.svg)](https://github.com/LucasRll/ha-ai-kochassistent/actions/workflows/ci.yml)
+
 A Home Assistant app that suggests vegan dishes based on the ingredients you have at home. Claude searches the web for recipes, and the app shows the cooking steps. It can also connect to Tandoor Recipes: the app searches your own collection first, and you can save good suggestions there.
 
 ## Features
@@ -69,6 +71,17 @@ kochassistent/
     ├── ingredients.py   Built-in ingredient list for suggestions
     └── static/          User interface (HTML/CSS/JS)
 ```
+
+## Continuous integration
+
+A GitHub Actions workflow (`.github/workflows/ci.yml`) runs on every push and pull request:
+
+- **Python:** Ruff (`ruff.toml`), mypy and a smoke test that starts the server
+- **JavaScript:** ESLint (`eslint.config.mjs`)
+- **App config:** Home Assistant app linter for `config.yaml`
+- **Docker:** builds the image and checks that the container answers
+
+## Data and security
 
 The app stores its data in `/data/kochassistent.json` (pantry, last suggestions) and cached recipes (7 days) in `/data/recipe_cache.json`. Both are included in Home Assistant backups.
 The app only accepts requests through Home Assistant Ingress. It opens no ports, and the API keys never reach the browser. A custom AppArmor profile restricts the container to what the app needs.

@@ -1,0 +1,89 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python:
+    name: Python (lint, types, smoke test)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+
+      - name: Install tools
+        run: pip install ruff mypy
+
+      - name: Ruff
+        run: ruff check kochassistent/app
+
+      - name: Mypy
+        run: mypy --ignore-missing-imports --check-untyped-defs kochassistent/app
+
+      - name: Smoke test (server starts and answers)
+        working-directory: kochassistent/app
+        run: |
+          export DATA_DIR="$(mktemp -d)" PORT=8099
+          python3 server.py > server.log 2>&1 &
+          for i in $(seq 1 20); do curl -sf http://127.0.0.1:8099/api/status && break; sleep 0.5; done
+          curl -sf http://127.0.0.1:8099/api/status | python3 -c 'import sys, json; d = json.load(sys.stdin); assert d["configured"] is False, d'
+          curl -sf -X POST http://127.0.0.1:8099/api/pantry -d '{"name": "Tomaten, Spinat"}' \
+            | python3 -c 'import sys, json; assert len(json.load(sys.stdin)["pantry"]) == 2'
+          curl -sf -D - -o /dev/null http://127.0.0.1:8099/ | grep -i "content-security-policy"
+          kill %1
+          cat server.log
+
+  javascript:
+    name: JavaScript (ESLint)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+
+      - name: ESLint
+        run: npx --yes eslint@9 kochassistent/app/static
+
+  app-config:
+    name: Home Assistant app config
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Lint app configuration
+        uses: frenck/action-app-linter@v3.0.0
+        with:
+          path: "./kochassistent"
+
+  docker:
+    name: Docker image (build and run)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Build image
+        run: docker build -t kochassistent:ci kochassistent
+
+      - name: Run container and check it answers
+        run: |
+          # Outside Home Assistant there is no Ingress gateway, so allow the test client explicitly
+          docker run -d --name koch -p 8099:8099 -e ALLOW_ALL_CLIENTS=1 kochassistent:ci
+          for i in $(seq 1 20); do curl -sf http://127.0.0.1:8099/api/status && break; sleep 0.5; done
+          curl -sf http://127.0.0.1:8099/ | grep -q "<title>Kochassistent</title>"
+          docker logs koch
+          docker rm -f koch

@@ -1,0 +1,10 @@
+# Ruff configuration for the Python code of the app (kochassistent/app)
+target-version = "py313"
+line-length = 120
+
+[lint]
+select = ["E", "F", "W", "B", "UP", "S", "SIM", "RUF", "BLE", "N", "PLE", "PLW", "C4", "PIE", "RET"]
+ignore = [
+  "RUF001", "RUF002", "RUF003",  # German texts intentionally use typographic dashes and quotes
+  "S104",                        # binding to 0.0.0.0 is required for Home Assistant Ingress
+]
