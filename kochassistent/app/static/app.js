@@ -1,5 +1,4 @@
-"use strict";
-
+// ES-Modul: läuft automatisch im strict mode und legt keine globalen Variablen an.
 // Alle Pfade relativ, damit es hinter dem Home-Assistant-Ingress funktioniert.
 const $ = (id) => document.getElementById(id);
 
@@ -18,13 +17,18 @@ const state = {
 };
 
 // ---------- kleine Helfer ----------
+const isSafeUrl = (url) => typeof url === "string" && /^https?:\/\//i.test(url);
+
 function el(tag, attrs = {}, ...children) {
   const node = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) {
     if (k === "class") node.className = v;
     else if (k.startsWith("on")) node.addEventListener(k.slice(2), v);
+    else if (k === "href" && !isSafeUrl(v)) continue; // nur http(s)-Links, nie javascript: o. Ä.
     else node.setAttribute(k, v);
   }
+  // Externe Links: kein Zugriff auf dieses Fenster, keine Ingress-URL (mit Token) als Referrer
+  if (tag === "a" && attrs.target === "_blank") node.setAttribute("rel", "noopener noreferrer");
   for (const c of children.flat()) {
     if (c == null || c === false) continue;
     node.append(c instanceof Node ? c : document.createTextNode(String(c)));
@@ -36,11 +40,11 @@ const show = (node, on = true) => node.classList.toggle("hidden", !on);
 async function api(path, options = {}) {
   const res = await fetch(path, {
     ...options,
-    headers: { "Content-Type": "application/json" },
+    headers: options.body ? { "Content-Type": "application/json" } : {},
     body: options.body ? JSON.stringify(options.body) : undefined,
   });
   let data = {};
-  try { data = await res.json(); } catch (_) { /* leer */ }
+  try { data = await res.json(); } catch { /* kein JSON im Fehlerfall */ }
   if (!res.ok) throw new Error(data.error || `Fehler ${res.status}`);
   return data;
 }
@@ -53,13 +57,13 @@ function loadPrefs() {
     if (p.mode) state.mode = p.mode;
     if (p.kind) state.kind = p.kind;
     if (p.taste) state.taste = p.taste;
-  } catch (_) { /* Speicher nicht verfügbar */ }
+  } catch { /* Speicher nicht verfügbar */ }
 }
 function savePrefs() {
   try {
     localStorage.setItem("koch-prefs", JSON.stringify({ time: state.time, servings: state.servings, mode: state.mode,
       kind: state.kind, taste: state.taste }));
-  } catch (_) { /* egal */ }
+  } catch { /* egal */ }
 }
 
 // ---------- Vorrat ----------
@@ -124,7 +128,10 @@ function currentSegment() {
 function onAcInput() {
   clearTimeout(ac.timer);
   const q = currentSegment();
-  if (!q) return closeAc();
+  if (!q) {
+    closeAc();
+    return;
+  }
   ac.timer = setTimeout(() => fetchAc(q), 120);
 }
 
@@ -134,7 +141,7 @@ async function fetchAc(q) {
     const data = await api(`api/ingredients?q=${encodeURIComponent(q)}`);
     if (seq !== ac.seq || currentSegment() !== q) return; // veraltete Antwort
     renderAc(data.suggestions || [], q);
-  } catch (_) { closeAc(); }
+  } catch { closeAc(); }
 }
 
 function highlight(name, q) {
@@ -197,8 +204,11 @@ function onAcKey(e) {
 // ---------- Wünsche ----------
 function setupSegmented(id, key) {
   const root = $(id);
-  const update = () => root.querySelectorAll("button").forEach((b) =>
-    b.classList.toggle("active", b.dataset.value === state[key]));
+  const update = () => root.querySelectorAll("button").forEach((b) => {
+    const active = b.dataset.value === state[key];
+    b.classList.toggle("active", active);
+    b.setAttribute("aria-pressed", String(active));
+  });
   root.addEventListener("click", (e) => {
     const b = e.target.closest("button");
     if (!b) return;
@@ -323,7 +333,13 @@ function renderSuggestions() {
 }
 
 // ---------- Rezept ----------
+// Jede geöffnete Rezeptansicht bekommt eine Nummer. Antworten für eine nicht mehr aktuelle Ansicht
+// (zweimal schnell getippt oder schon zurückgegangen) werden verworfen.
+let recipeView = 0;
+const isCurrentView = (token) => token === recipeView && !$("view-recipe").classList.contains("hidden");
+
 function startRecipeView() {
+  recipeView += 1;
   show($("view-home"), false);
   show($("view-recipe"));
   show($("recipe-error"), false);
@@ -332,15 +348,18 @@ function startRecipeView() {
   show($("recipe-loading"));
   state.current = null;
   window.scrollTo(0, 0);
+  return recipeView;
 }
 
 async function openRecipe(s, refresh = false) {
-  startRecipeView();
+  const token = startRecipeView();
   const prefs = state.prefsOfSuggestions || { servings: state.servings, mode: state.mode };
+  const { cached: _cached, ...suggestion } = s; // Anzeige-Markierung nicht an Claude schicken
   try {
-    const data = await api("api/recipe", { method: "POST", body: { suggestion: s, ...prefs, refresh } });
-    state.current = { recipe: data.recipe, description: s.description || "", own: false };
+    const data = await api("api/recipe", { method: "POST", body: { suggestion, ...prefs, refresh } });
     if (!s.cached) { s.cached = true; renderSuggestions(); }
+    if (!isCurrentView(token)) return;
+    state.current = { recipe: data.recipe, description: s.description || "", own: false };
     renderRecipe(data.recipe);
     if (data.cached_at) {
       const when = new Date(data.cached_at * 1000).toLocaleString("de-DE",
@@ -359,28 +378,31 @@ async function openRecipe(s, refresh = false) {
     }
     keepAwake();
   } catch (err) {
+    if (!isCurrentView(token)) return;
     $("recipe-error").textContent = err.message;
     show($("recipe-error"));
   } finally {
-    show($("recipe-loading"), false);
+    if (token === recipeView) show($("recipe-loading"), false);
   }
 }
 
 async function openOwnRecipe(r) {
-  startRecipeView();
+  const token = startRecipeView();
   try {
     const data = await api(`api/tandoor/recipe/${encodeURIComponent(r.id)}`);
+    if (!isCurrentView(token)) return;
     state.current = { recipe: data.recipe, own: true };
     renderRecipe(data.recipe);
     show($("save-tandoor"), false);
-    $("save-status").replaceChildren(el("a", { href: data.recipe.tandoor_url, target: "_blank", rel: "noopener" }, "In Tandoor öffnen"));
+    $("save-status").replaceChildren(el("a", { href: data.recipe.tandoor_url, target: "_blank" }, "In Tandoor öffnen"));
     show($("recipe-actions"));
     keepAwake();
   } catch (err) {
+    if (!isCurrentView(token)) return;
     $("recipe-error").textContent = err.message;
     show($("recipe-error"));
   } finally {
-    show($("recipe-loading"), false);
+    if (token === recipeView) show($("recipe-loading"), false);
   }
 }
 
@@ -394,7 +416,7 @@ async function saveToTandoor() {
     const res = await api("api/tandoor/save", { method: "POST",
       body: { recipe: state.current.recipe, description: state.current.description } });
     btn.textContent = res.duplicate ? "Schon in Tandoor vorhanden" : "In Tandoor gespeichert ✓";
-    $("save-status").replaceChildren(el("a", { href: res.url, target: "_blank", rel: "noopener" }, "In Tandoor öffnen"));
+    $("save-status").replaceChildren(el("a", { href: res.url, target: "_blank" }, "In Tandoor öffnen"));
   } catch (err) {
     btn.disabled = false;
     btn.textContent = "In Tandoor speichern";
@@ -406,7 +428,7 @@ async function saveToTandoor() {
 function shoppingButton(r) {
   const missing = r.ingredients.filter((i) => !i.have);
   if (!state.shopping || !missing.length) return null;
-  const status = el("p", { class: "hint shop-status" });
+  const status = el("p", { class: "hint shop-status", "aria-live": "polite" });
   const btn = el("button", { class: "btn-secondary shop-btn", type: "button" },
     `Fehlende Zutaten auf die Einkaufsliste (${missing.length})`);
   btn.addEventListener("click", async () => {
@@ -454,11 +476,12 @@ function renderRecipe(r) {
     r.tips && r.tips.length ? el("div", { class: "card" },
       el("h2", {}, "Tipps"), el("ul", { class: "tips" }, r.tips.map((t) => el("li", {}, t)))) : null,
     r.source_url ? el("p", { class: "source hint" }, "Quelle: ",
-      el("a", { href: r.source_url, target: "_blank", rel: "noopener noreferrer" }, r.source_name || r.source_url)) : null,
+      el("a", { href: r.source_url, target: "_blank" }, r.source_name || r.source_url)) : null,
   );
 }
 
 function backToHome() {
+  recipeView += 1; // laufende Rezept-Anfragen nicht mehr anzeigen
   releaseWake();
   show($("view-recipe"), false);
   show($("view-home"));
@@ -470,10 +493,10 @@ function backToHome() {
 async function keepAwake() {
   try {
     if ("wakeLock" in navigator) state.wakeLock = await navigator.wakeLock.request("screen");
-  } catch (_) { /* nicht unterstützt */ }
+  } catch { /* nicht unterstützt */ }
 }
 function releaseWake() {
-  try { if (state.wakeLock) state.wakeLock.release(); } catch (_) { /* egal */ }
+  try { if (state.wakeLock) state.wakeLock.release(); } catch { /* egal */ }
   state.wakeLock = null;
 }
 document.addEventListener("visibilitychange", () => {

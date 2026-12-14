@@ -3,12 +3,13 @@
 import json
 import logging
 import re
-import socket
 import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
 from concurrent.futures import ThreadPoolExecutor
+
+from cook import int_or_none, safe_url
 
 log = logging.getLogger("kochassistent.tandoor")
 
@@ -24,12 +25,13 @@ FRACTIONS = {"½": 0.5, "¼": 0.25, "¾": 0.75, "⅓": 1 / 3, "⅔": 2 / 3, "⅛
 
 # Begriffe, an denen eigene Rezepte (Schlagwörter oder Titel) einer Art zugeordnet werden
 KIND_TERMS = {
-    "bake": ["back", "gebäck", "kuchen", "torte", "brot", "brötchen", "pizza", "quiche", "muffin", "keks", "plätzchen",
-             "cookie", "waffel", "zopf", "focaccia", "strudel", "tarte", "teigtasche", "scones", "brownie"],
+    "bake": ["back", "gebäck", "kuchen", "torte", "brot", "brötchen", "pizza", "quiche", "muffin", "keks",
+             "plätzchen", "cookie", "waffel", "zopf", "focaccia", "strudel", "tarte", "teigtasche", "scones",
+             "brownie"],
     "cold": ["salat", "bowl", "wrap", "kalt", "overnight", "smoothie", "rohkost", "dip", "aufstrich", "sandwich"],
 }
-SWEET_TERMS = ["süß", "dessert", "nachtisch", "kuchen", "torte", "muffin", "keks", "plätzchen", "cookie", "brownie",
-               "pudding", "mousse", "eis", "pancake", "pfannkuchen", "waffel", "crumble", "frühstück süß", "porridge"]
+SWEET_TERMS = ["süß", "dessert", "nachtisch", "kuchen", "torte", "muffin", "keks", "plätzchen", "cookie",
+               "brownie", "pudding", "mousse", "eis", "pancake", "pfannkuchen", "waffel", "crumble", "porridge"]
 
 
 def _terms_of(recipe: dict) -> str:
@@ -51,9 +53,7 @@ def matches_filter(recipe: dict, kind: str, taste: str) -> bool:
         return False
     if taste == "sweet" and not is_sweet:
         return False
-    if taste == "savory" and is_sweet:
-        return False
-    return True
+    return not (taste == "savory" and is_sweet)
 
 
 class TandoorError(Exception):
@@ -62,7 +62,11 @@ class TandoorError(Exception):
 
 class Tandoor:
     def __init__(self, base_url: str, token: str, keyword: str = "KI-Vorschlag"):
-        self.base = base_url.strip().rstrip("/")
+        base = base_url.strip().rstrip("/")
+        if urllib.parse.urlsplit(base).scheme not in ("http", "https"):
+            # Schutz davor, dass urllib z. B. file:-URLs öffnet
+            raise ValueError("Die Tandoor-Adresse muss mit http:// oder https:// beginnen.")
+        self.base = base
         self.token = token.strip()
         self.keyword = (keyword or "").strip()
 
@@ -80,9 +84,9 @@ class Tandoor:
         elif raw_body is not None:
             data = raw_body
             headers["Content-Type"] = content_type
-        req = urllib.request.Request(url, data=data, method=method, headers=headers)
+        req = urllib.request.Request(url, data=data, method=method, headers=headers)  # noqa: S310
         try:
-            with urllib.request.urlopen(req, timeout=timeout) as resp:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310 - Schema in __init__ geprüft
                 text = resp.read().decode("utf-8")
                 return json.loads(text) if text else None
         except urllib.error.HTTPError as err:
@@ -91,8 +95,10 @@ class Tandoor:
             if err.code in (401, 403):
                 raise TandoorError("Tandoor lehnt den Token ab. Hat er die Berechtigung „read write“?") from None
             raise TandoorError(f"Tandoor-Fehler {err.code} bei {path}") from None
-        except (socket.timeout, TimeoutError):
+        except TimeoutError:
             raise TandoorError("Tandoor antwortet nicht rechtzeitig.") from None
+        except ValueError:
+            raise TandoorError("Tandoor hat eine unerwartete Antwort geschickt.") from None
         except urllib.error.URLError as err:
             log.error("Tandoor nicht erreichbar: %s", err.reason)
             raise TandoorError(f"Tandoor ist unter {self.base} nicht erreichbar.") from None
@@ -119,7 +125,7 @@ class Tandoor:
         for f in self._results(data):
             fname = str(f.get("name", "")).casefold()
             plural = str(f.get("plural_name") or "").casefold()
-            if term == fname or term == plural or term in fname or (fname and fname in term):
+            if term in (fname, plural) or term in fname or (fname and fname in term):
                 ids.append(f["id"])
         return ids[:3]
 
@@ -143,7 +149,7 @@ class Tandoor:
             per_item = list(pool.map(recipes_for, food_ids))
 
         scores: dict[int, dict] = {}
-        for item_name, found in zip(pantry, per_item):
+        for item_name, found in zip(pantry, per_item, strict=True):
             for rid, r in found.items():
                 entry = scores.setdefault(rid, {"recipe": r, "matched": []})
                 entry["matched"].append(item_name)
@@ -196,7 +202,7 @@ class Tandoor:
             "steps": steps,
             "tips": [],
             "source_name": "Tandoor",
-            "source_url": r.get("source_url") or "",
+            "source_url": safe_url(r.get("source_url")),
             "tandoor_id": r["id"],
             "tandoor_url": self.recipe_url(r["id"]),
         }
@@ -221,12 +227,15 @@ class Tandoor:
         images = data.get("images") or []
         recipe = data.get("recipe") or {}
         image = recipe.get("image_url") or (images[0] if images else None)
-        return image if isinstance(image, str) and image.startswith("http") else None
+        return safe_url(image) or None
 
     def _set_image(self, recipe_id: int, image_url: str):
         boundary = uuid.uuid4().hex
+        image_url = safe_url(image_url)  # keine Zeilenumbrüche, die das Multipart-Format aufbrechen
+        if not image_url:
+            return
         body = (f"--{boundary}\r\nContent-Disposition: form-data; name=\"image_url\"\r\n\r\n"
-                f"{image_url}\r\n--{boundary}--\r\n").encode("utf-8")
+                f"{image_url}\r\n--{boundary}--\r\n").encode()
         try:
             self._request("PUT", f"/api/recipe/{recipe_id}/image/", raw_body=body,
                           content_type=f"multipart/form-data; boundary={boundary}")
@@ -246,15 +255,15 @@ class Tandoor:
                   "show_ingredients_table": True}]
         for n, s in enumerate(recipe.get("steps") or [], start=1):
             steps.append({"name": "", "instruction": str(s.get("text", "")), "ingredients": [],
-                          "time": int(s.get("minutes") or 0), "order": n})
+                          "time": max(0, int_or_none(s.get("minutes")) or 0), "order": n})
 
-        source_url = recipe.get("source_url") or ""
+        source_url = safe_url(recipe.get("source_url"))
         payload = {
             "name": title[:128],
             "description": (description or "")[:512],
-            "servings": int(recipe.get("servings") or 2),
+            "servings": min(max(int_or_none(recipe.get("servings")) or 2, 1), 100),
             "servings_text": "Portionen",
-            "working_time": int(recipe.get("time_minutes") or 0),
+            "working_time": max(0, int_or_none(recipe.get("time_minutes")) or 0),
             "waiting_time": 0,
             "internal": True,
             "steps": steps,
@@ -264,6 +273,8 @@ class Tandoor:
             payload["source_url"] = source_url[:1024]
 
         created = self._request("POST", "/api/recipe/", body=payload)
+        if not isinstance(created, dict) or "id" not in created:
+            raise TandoorError("Tandoor hat das Rezept nicht angelegt.")
         recipe_id = created["id"]
         if source_url:
             image = self._source_image(source_url)
@@ -273,6 +284,11 @@ class Tandoor:
 
 
 # ---------- Hilfsfunktionen ----------
+# Menge am Anfang: "1 ½", "½", "1/2", "2-3", "1,5" oder "200"
+AMOUNT_RE = re.compile(
+    r"^\s*(\d+\s*[½¼¾⅓⅔⅛]|[½¼¾⅓⅔⅛]|\d+/\d+|\d+(?:[.,]\d+)?\s*[-–]\s*\d+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)\s*(.*)$")
+
+
 def _parse_number(token: str):
     token = token.strip()
     if token in FRACTIONS:
@@ -301,8 +317,7 @@ def _ingredient(item: dict, order: int) -> dict:
         name, note = m.group(1).strip(), m.group(2).strip()
 
     amount, unit = 0, None
-    m = re.match(r"^\s*(\d+\s*[½¼¾⅓⅔⅛]|[½¼¾⅓⅔⅛]|\d+/\d+|\d+(?:[.,]\d+)?\s*[-–]\s*\d+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)\s*(.*)$",
-                 amount_text)
+    m = AMOUNT_RE.match(amount_text)
     if m:
         amount = _parse_number(m.group(1)) or 0
         rest = m.group(2).strip()
@@ -343,8 +358,8 @@ def _format_amount(ing: dict) -> str:
 
 def _have(name: str, have_names: list[str]) -> bool:
     n = name.casefold()
-    for h in have_names:
-        h = h.casefold().strip()
+    for have in have_names:
+        h = have.casefold().strip()
         if h and (h in n or n in h):
             return True
     return False

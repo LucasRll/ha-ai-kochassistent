@@ -101,6 +101,8 @@ def suggest(settings: dict, pantry: list[str], time_limit: str, servings: int, m
     if not pantry:
         raise ClaudeError("Der Vorrat ist leer. Bitte zuerst Zutaten eintragen.")
     count = int(settings.get("suggestion_count", 4))
+    filters = [t for t in (KIND_TEXT.get(kind, ""), TASTE_TEXT.get(taste, "")) if t]
+    filter_text = "".join(f"- {t}\n" for t in filters)
     avoid_text = ""
     if avoid:
         avoid_text = ("\nDiese Gerichte stehen schon in der eigenen Rezeptsammlung und werden separat angezeigt. "
@@ -112,9 +114,10 @@ Wünsche:
 - Zeitaufwand: {TIME_TEXT.get(time_limit, TIME_TEXT['any'])}
 - Portionen: {servings}
 - {_mode_text(mode)}
-{"".join(f"- {t}" + chr(10) for t in (KIND_TEXT.get(kind, ""), TASTE_TEXT.get(taste, "")) if t)}{avoid_text}
+{filter_text}{avoid_text}
 Aufgabe: Recherchiere im Web nach passenden, gut bewerteten veganen Rezepten (bevorzugt deutschsprachige Quellen)
-und schlage genau {count} unterschiedliche Gerichte vor. Halte dich strikt an die gewünschte Art und den Geschmack und achte innerhalb davon auf Abwechslung.
+und schlage genau {count} unterschiedliche Gerichte vor. Halte dich strikt an die gewünschte Art und den Geschmack
+und achte innerhalb davon auf Abwechslung.
 Halte die Zeitvorgabe ein. Gib für jedes Gericht die Quelle an, an der du dich orientiert hast.
 
 Antwortformat:
@@ -131,12 +134,12 @@ Antwortformat:
             "id": str(i + 1),
             "title": str(s.get("title", "")).strip(),
             "description": str(s.get("description", "")).strip(),
-            "time_minutes": _int_or_none(s.get("time_minutes")),
+            "time_minutes": int_or_none(s.get("time_minutes")),
             "difficulty": str(s.get("difficulty", "")).strip(),
             "used_ingredients": _str_list(s.get("used_ingredients")),
             "missing_ingredients": _str_list(s.get("missing_ingredients")) if mode == "buy" else [],
             "source_name": str(s.get("source_name", "") or "").strip(),
-            "source_url": _safe_url(s.get("source_url")),
+            "source_url": safe_url(s.get("source_url")),
         })
     if not suggestions:
         raise ClaudeError("Claude hat keine Vorschläge gefunden. Vielleicht mehr Zutaten eintragen?")
@@ -145,9 +148,11 @@ Antwortformat:
 
 def recipe(settings: dict, suggestion: dict, pantry: list[str], servings: int, mode: str) -> dict:
     searches = 2 if settings.get("recipe_web_search") and suggestion.get("source_url") else 0
-    source_hint = (f"Orientiere dich an der Quelle {suggestion.get('source_url')} und lies sie bei Bedarf per Websuche nach."
-                   if searches else
-                   f"Orientiere dich, soweit bekannt, an der Quelle: {suggestion.get('source_url') or 'keine'}.")
+    source = safe_url(suggestion.get("source_url")) or "keine"
+    if searches:
+        source_hint = f"Orientiere dich an der Quelle {source} und lies sie bei Bedarf per Websuche nach."
+    else:
+        source_hint = f"Orientiere dich, soweit bekannt, an der Quelle: {source}."
     prompt = f"""Erstelle das vollständige Rezept für dieses Gericht:
 {json.dumps(suggestion, ensure_ascii=False, indent=2)}
 
@@ -178,7 +183,7 @@ Antwortformat:
         for i in (r.get("ingredients") or []) if isinstance(i, dict) and i.get("name")
     ]
     steps = [
-        {"text": str(s.get("text", "")).strip(), "minutes": _int_or_none(s.get("minutes"))}
+        {"text": str(s.get("text", "")).strip(), "minutes": int_or_none(s.get("minutes"))}
         for s in (r.get("steps") or []) if isinstance(s, dict) and s.get("text")
     ]
     if not steps:
@@ -186,22 +191,25 @@ Antwortformat:
     return {
         "recipe": {
             "title": str(r.get("title") or suggestion.get("title", "")).strip(),
-            "servings": _int_or_none(r.get("servings")) or servings,
-            "time_minutes": _int_or_none(r.get("time_minutes")),
+            "servings": int_or_none(r.get("servings")) or servings,
+            "time_minutes": int_or_none(r.get("time_minutes")),
             "ingredients": ingredients,
             "steps": steps,
             "tips": _str_list(r.get("tips")),
             "source_name": str(r.get("source_name") or suggestion.get("source_name") or "").strip(),
-            "source_url": _safe_url(r.get("source_url") or suggestion.get("source_url")),
+            "source_url": safe_url(r.get("source_url") or suggestion.get("source_url")),
         },
         "usage": usage,
     }
 
 
-def _int_or_none(v):
+def int_or_none(v) -> int | None:
+    """Wandelt 25, "25" oder "25.0" in eine ganze Zahl um; alles andere wird None."""
+    if v is None or isinstance(v, bool) or str(v).strip() == "":
+        return None
     try:
-        return int(v) if v is not None and str(v).strip() != "" else None
-    except (TypeError, ValueError):
+        return round(float(str(v).replace(",", ".")))
+    except (TypeError, ValueError, OverflowError):
         return None
 
 
@@ -209,6 +217,7 @@ def _str_list(v) -> list[str]:
     return [str(x).strip() for x in v if str(x).strip()] if isinstance(v, list) else []
 
 
-def _safe_url(v) -> str:
+def safe_url(v) -> str:
+    """Nur echte http(s)-Links durchlassen (keine javascript:-URLs, keine Steuerzeichen)."""
     v = str(v or "").strip()
-    return v if v.startswith(("https://", "http://")) else ""
+    return v if v.startswith(("https://", "http://")) and not any(c in v for c in "\r\n\t \"<>") else ""

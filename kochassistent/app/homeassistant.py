@@ -4,7 +4,6 @@ import json
 import logging
 import os
 import re
-import socket
 import urllib.error
 import urllib.request
 
@@ -27,22 +26,24 @@ def available() -> bool:
 
 
 def _call(path: str, body: dict) -> dict | list | None:
-    req = urllib.request.Request(
+    req = urllib.request.Request(  # noqa: S310 - feste interne Supervisor-URL
         f"{API_BASE}{path}",
         data=json.dumps(body).encode("utf-8"),
         method="POST",
         headers={"Authorization": f"Bearer {_token()}", "Content-Type": "application/json"},
     )
     try:
-        with urllib.request.urlopen(req, timeout=TIMEOUT_S) as resp:
+        with urllib.request.urlopen(req, timeout=TIMEOUT_S) as resp:  # noqa: S310 - feste interne URL
             text = resp.read().decode("utf-8")
             return json.loads(text) if text else None
     except urllib.error.HTTPError as err:
         detail = err.read().decode("utf-8", errors="replace")[:300]
         log.error("Home Assistant %s -> %s: %s", path, err.code, detail)
         raise HomeAssistantError(f"Home Assistant hat die Anfrage abgelehnt ({err.code}). {detail}") from None
-    except (socket.timeout, TimeoutError):
+    except TimeoutError:
         raise HomeAssistantError("Home Assistant antwortet nicht rechtzeitig.") from None
+    except ValueError:
+        raise HomeAssistantError("Home Assistant hat eine unerwartete Antwort geschickt.") from None
     except urllib.error.URLError as err:
         log.error("Home Assistant nicht erreichbar: %s", err.reason)
         raise HomeAssistantError("Home Assistant ist nicht erreichbar.") from None
@@ -82,8 +83,8 @@ def add_to_list(entity_id: str, items: list[dict], recipe_title: str) -> dict:
         summary = f"{name} ({amount})" if amount else name
         description = f"Für: {recipe_title}" + (f" – {note}" if note else "")
         try:
-            _call("/services/todo/add_item", {"entity_id": entity_id, "item": summary[:255],
-                                               "description": description[:500]})
+            _call("/services/todo/add_item",
+                  {"entity_id": entity_id, "item": summary[:255], "description": description[:500]})
         except HomeAssistantError:
             # Manche Listen (z. B. CalDAV) unterstützen keine Beschreibung
             _call("/services/todo/add_item", {"entity_id": entity_id, "item": summary[:255]})

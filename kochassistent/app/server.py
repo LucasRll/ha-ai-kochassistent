@@ -4,6 +4,7 @@ import json
 import logging
 import mimetypes
 import os
+import contextlib
 import hashlib
 import threading
 import time
@@ -58,9 +59,13 @@ def get_tandoor(settings: dict):
     token = (settings.get("tandoor_token") or "").strip()
     if not url or not token:
         return None
-    if not url.startswith(("http://", "https://")):
+    if "://" not in url:
         url = "http://" + url
-    return Tandoor(url, token, settings.get("tandoor_keyword") or "")
+    try:
+        return Tandoor(url, token, settings.get("tandoor_keyword") or "")
+    except ValueError as err:
+        log.error("%s", err)
+        return None
 
 
 def have_names(settings: dict, pantry: list[str]) -> list[str]:
@@ -138,58 +143,70 @@ class Store:
     def __init__(self, path: Path):
         self.path = path
         self.lock = threading.Lock()
-        self.data = {"pantry": [], "last": None, "history": {}}
+        self.pantry_items: list[dict] = []
+        self.last_result: dict | None = None
+        self.usage_history: dict[str, int] = {}
         try:
-            self.data.update(json.loads(path.read_text("utf-8")))
+            raw = json.loads(path.read_text("utf-8"))
+            if isinstance(raw, dict):
+                self.pantry_items = [p for p in raw.get("pantry") or [] if isinstance(p, dict) and p.get("name")]
+                self.last_result = raw.get("last") if isinstance(raw.get("last"), dict) else None
+                self.usage_history = {str(k): int(v) for k, v in (raw.get("history") or {}).items()
+                                      if isinstance(v, int)}
         except FileNotFoundError:
             pass
         except ValueError:
             log.error("%s ist beschädigt, starte mit leerem Vorrat", path)
 
+    HISTORY_LIMIT = 500
+
     def _save(self):
+        data = {"pantry": self.pantry_items, "last": self.last_result, "history": self.usage_history}
         tmp = self.path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(self.data, ensure_ascii=False, indent=2), "utf-8")
+        tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), "utf-8")
         tmp.replace(self.path)
 
     def pantry(self) -> list[dict]:
         with self.lock:
-            return list(self.data["pantry"])
+            return list(self.pantry_items)
 
     def pantry_names(self) -> list[str]:
         return [p["name"] for p in self.pantry()]
 
     def add(self, names: list[str]) -> list[dict]:
         with self.lock:
-            existing = {p["name"].casefold() for p in self.data["pantry"]}
-            for name in names:
-                name = " ".join(name.split())[:80]
+            existing = {p["name"].casefold() for p in self.pantry_items}
+            for raw_name in names:
+                name = " ".join(raw_name.split())[:80]
                 if name and name.casefold() not in existing:
-                    self.data["pantry"].append({"id": uuid.uuid4().hex[:8], "name": name})
+                    self.pantry_items.append({"id": uuid.uuid4().hex[:8], "name": name})
                     existing.add(name.casefold())
-                    history = self.data.setdefault("history", {})
-                    history[name] = history.get(name, 0) + 1
-            self.data["pantry"].sort(key=lambda p: p["name"].casefold())
+                    self.usage_history[name] = self.usage_history.get(name, 0) + 1
+            if len(self.usage_history) > self.HISTORY_LIMIT:
+                # Selten genutzte Einträge zuerst verwerfen
+                keep = sorted(self.usage_history.items(), key=lambda kv: kv[1], reverse=True)
+                self.usage_history = dict(keep[:self.HISTORY_LIMIT])
+            self.pantry_items.sort(key=lambda p: p["name"].casefold())
             self._save()
-            return list(self.data["pantry"])
+            return list(self.pantry_items)
 
-    def history(self) -> dict:
+    def history(self) -> dict[str, int]:
         with self.lock:
-            return dict(self.data.get("history") or {})
+            return dict(self.usage_history)
 
     def remove(self, item_id: str | None) -> list[dict]:
         with self.lock:
-            self.data["pantry"] = [] if item_id is None else \
-                [p for p in self.data["pantry"] if p["id"] != item_id]
+            self.pantry_items = [] if item_id is None else [p for p in self.pantry_items if p["id"] != item_id]
             self._save()
-            return list(self.data["pantry"])
+            return list(self.pantry_items)
 
-    def last(self):
+    def last(self) -> dict | None:
         with self.lock:
-            return self.data.get("last")
+            return self.last_result
 
-    def set_last(self, value):
+    def set_last(self, value: dict):
         with self.lock:
-            self.data["last"] = value
+            self.last_result = value
             self._save()
 
 
@@ -254,11 +271,50 @@ STORE = Store(DATA_DIR / "kochassistent.json")
 CACHE = RecipeCache(DATA_DIR / "recipe_cache.json")
 
 
-class Handler(BaseHTTPRequestHandler):
-    server_version = "Kochassistent/0.2"
+SECURITY_HEADERS = {
+    # Nur eigene Skripte/Styles, Einbettung nur in Home Assistant (gleiche Herkunft über Ingress)
+    "Content-Security-Policy": ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
+                                "connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'"),
+    "X-Content-Type-Options": "nosniff",
+    # Die Ingress-URL enthält ein Sitzungs-Token; es soll nicht an externe Seiten weitergegeben werden
+    "Referrer-Policy": "no-referrer",
+}
 
-    def log_message(self, fmt, *args):
-        log.debug("%s - %s", self.client_address[0], fmt % args)
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "Kochassistent"
+    sys_version = ""  # Python-Version nicht im Server-Header verraten
+    timeout = 30  # Sekunden für das Lesen einer Anfrage (nicht für die Claude-Antwortzeit)
+
+    def log_message(self, format, *args):
+        log.debug("%s - %s", self.client_address[0], format % args)
+
+    def end_headers(self):
+        for name, value in SECURITY_HEADERS.items():
+            self.send_header(name, value)
+        super().end_headers()
+
+    def _handle(self, route):
+        """Führt eine Route aus und beantwortet unerwartete Fehler mit JSON statt die Verbindung abzubrechen."""
+        if not self._allowed():
+            return
+        try:
+            route(urlparse(self.path).path)
+        except (BrokenPipeError, ConnectionResetError):
+            log.debug("Verbindung vom Client geschlossen")
+        except Exception:  # letzte Schutzschicht, Details landen im Protokoll
+            log.exception("Unerwarteter Fehler bei %s %s", self.command, self.path)
+            with contextlib.suppress(OSError):
+                self._error("Interner Fehler in der App. Details stehen im Protokoll.", 500)
+
+    def do_GET(self):
+        self._handle(self._route_get)
+
+    def do_POST(self):
+        self._handle(self._route_post)
+
+    def do_DELETE(self):
+        self._handle(self._route_delete)
 
     # ---------- Hilfsfunktionen ----------
     def _allowed(self) -> bool:
@@ -280,11 +336,19 @@ class Handler(BaseHTTPRequestHandler):
         self._json({"error": message}, status)
 
     def _body(self) -> dict:
-        length = int(self.headers.get("Content-Length") or 0)
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            raise ValueError("Ungültige Anfrage") from None
+        if length < 0:
+            raise ValueError("Ungültige Anfrage")
         if length > MAX_BODY:
             raise ValueError("Anfrage zu groß")
         raw = self.rfile.read(length) if length else b"{}"
-        data = json.loads(raw.decode("utf-8") or "{}")
+        try:
+            data = json.loads(raw.decode("utf-8") or "{}")
+        except ValueError:
+            raise ValueError("Ungültige Anfrage") from None
         if not isinstance(data, dict):
             raise ValueError("Ungültige Anfrage")
         return data
@@ -306,10 +370,7 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     # ---------- Routen ----------
-    def do_GET(self):
-        if not self._allowed():
-            return
-        path = urlparse(self.path).path
+    def _route_get(self, path: str):
         if path in ("/", "/index.html"):
             return self._static("index.html")
         if path.startswith("/static/"):
@@ -331,9 +392,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/last":
             last = STORE.last()
             if last and last.get("suggestions"):
-                prefs = last.get("prefs") or {}
-                last = {**last, "suggestions": mark_cached(last["suggestions"], int(prefs.get("servings", 2)),
-                                                           prefs.get("mode", "pantry"), load_settings()["model"])}
+                prefs = self._prefs(last.get("prefs") or {})
+                last = {**last, "suggestions": mark_cached(last["suggestions"], prefs["servings"],
+                                                           prefs["mode"], load_settings()["model"])}
             return self._json({"last": last})
         if path.startswith("/api/tandoor/recipe/"):
             settings = load_settings()
@@ -347,12 +408,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self._error("Ungültige Rezept-ID")
             except TandoorError as err:
                 return self._error(str(err), 502)
-        self.send_error(404)
+        return self.send_error(404)
 
-    def do_POST(self):
-        if not self._allowed():
-            return
-        path = urlparse(self.path).path
+    def _route_post(self, path: str):
         try:
             body = self._body()
         except ValueError as err:
@@ -401,8 +459,8 @@ class Handler(BaseHTTPRequestHandler):
             prefs = self._prefs(body)
             minutes = None if prefs["time_limit"] == "any" else int(prefs["time_limit"])
             try:
-                return self._json({"recipes": client.search(STORE.pantry_names(), minutes,
-                                                             kind=prefs["kind"], taste=prefs["taste"])})
+                recipes = client.search(STORE.pantry_names(), minutes, kind=prefs["kind"], taste=prefs["taste"])
+                return self._json({"recipes": recipes})
             except TandoorError as err:
                 return self._error(str(err), 502)
 
@@ -423,25 +481,22 @@ class Handler(BaseHTTPRequestHandler):
             client = get_tandoor(load_settings())
             if not client:
                 return self._error("Tandoor ist nicht eingerichtet")
-            recipe = body.get("recipe")
-            if not isinstance(recipe, dict):
+            to_save = body.get("recipe")
+            if not isinstance(to_save, dict):
                 return self._error("Kein Rezept übergeben")
             try:
-                return self._json(client.save(recipe, str(body.get("description") or "")))
+                return self._json(client.save(to_save, str(body.get("description") or "")))
             except TandoorError as err:
                 return self._error(str(err), 502)
 
-        self.send_error(404)
+        return self.send_error(404)
 
-    def do_DELETE(self):
-        if not self._allowed():
-            return
-        path = urlparse(self.path).path
+    def _route_delete(self, path: str):
         if path == "/api/pantry":
             return self._json({"pantry": STORE.remove(None)})
         if path.startswith("/api/pantry/"):
             return self._json({"pantry": STORE.remove(path.rsplit("/", 1)[-1])})
-        self.send_error(404)
+        return self.send_error(404)
 
     @staticmethod
     def _prefs(body: dict) -> dict:

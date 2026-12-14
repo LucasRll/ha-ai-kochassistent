@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.8.1
+
+Code-Review ohne neue Funktionen:
+
+- Sicherheit: Content-Security-Policy, `nosniff` und `Referrer-Policy: no-referrer` (die Ingress-URL enthält ein Sitzungs-Token); externe Links immer mit `noopener noreferrer`; nur http(s)-Links werden angezeigt oder gespeichert
+- Tandoor-Adresse muss http:// oder https:// sein; Quell-URLs aus Tandoor werden geprüft
+- Robustheit: unerwartete Fehler liefern eine verständliche Meldung statt eines Verbindungsabbruchs; ungültige oder negative Content-Length und kaputtes JSON werden sauber abgewiesen; Lese-Timeout für Anfragen
+- Ungültige Zahlen (Portionen, Minuten) führen beim Speichern in Tandoor nicht mehr zu Fehlern
+- Oberfläche: Antworten für eine schon verlassene Rezeptansicht werden verworfen (kein falsches Rezept, keine Bildschirmsperre auf der Startseite)
+- Barrierefreiheit: Auswahlknöpfe melden ihren Zustand (`aria-pressed`), Fehler und Ladezustände werden Screenreadern angesagt
+- JavaScript als ES-Modul, Python ohne Linter-Warnungen (ruff, flake8, mypy)
+- Die Verlaufsliste für Zutatenvorschläge ist auf 500 Einträge begrenzt
+- Basis-Image auf Python 3.13 / Alpine 3.25 festgelegt, `.dockerignore` ergänzt
+
 ## 0.8.0
 
 - Neuer Button „Fehlende Zutaten auf die Einkaufsliste“ in der Kochansicht (auch bei Tandoor-Rezepten)

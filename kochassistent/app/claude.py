@@ -3,9 +3,9 @@
 import json
 import logging
 import os
-import socket
 import urllib.error
 import urllib.request
+from typing import Any
 
 log = logging.getLogger("kochassistent.claude")
 
@@ -38,7 +38,7 @@ def _friendly_error(status: int, message: str) -> str:
 
 
 def _post(payload: dict, api_key: str) -> dict:
-    req = urllib.request.Request(
+    req = urllib.request.Request(  # noqa: S310 - feste https-URL der Claude API
         API_URL,
         data=json.dumps(payload).encode("utf-8"),
         method="POST",
@@ -49,7 +49,7 @@ def _post(payload: dict, api_key: str) -> dict:
         },
     )
     try:
-        with urllib.request.urlopen(req, timeout=TIMEOUT_S) as resp:
+        with urllib.request.urlopen(req, timeout=TIMEOUT_S) as resp:  # noqa: S310 - feste https-URL
             return json.loads(resp.read().decode("utf-8"))
     except urllib.error.HTTPError as err:
         body = err.read().decode("utf-8", errors="replace")
@@ -59,8 +59,11 @@ def _post(payload: dict, api_key: str) -> dict:
             message = body
         log.error("Claude API %s: %s", err.code, message)
         raise ClaudeError(_friendly_error(err.code, message)) from None
-    except (socket.timeout, TimeoutError):
+    except TimeoutError:
         raise ClaudeError("Claude hat zu lange gebraucht. Bitte nochmal versuchen.") from None
+    except ValueError:
+        log.exception("Antwort der Claude API ist kein gültiges JSON")
+        raise ClaudeError("Die Claude API hat eine unerwartete Antwort geschickt. Bitte nochmal versuchen.") from None
     except urllib.error.URLError as err:
         log.error("Claude API nicht erreichbar: %s", err.reason)
         raise ClaudeError("Die Claude API ist nicht erreichbar. Besteht eine Internetverbindung?") from None
@@ -77,8 +80,8 @@ def ask(api_key: str, model: str, system: str, prompt: str,
     if not api_key:
         raise ClaudeError("Es ist noch kein API-Key eingetragen. Bitte in den Einstellungen der App ergänzen.")
 
-    messages = [{"role": "user", "content": prompt}]
-    payload = {"model": model, "max_tokens": max_tokens, "system": system, "messages": messages}
+    messages: list[dict[str, Any]] = [{"role": "user", "content": prompt}]
+    payload: dict[str, Any] = {"model": model, "max_tokens": max_tokens, "system": system, "messages": messages}
     if web_searches > 0:
         payload["tools"] = [{
             "type": "web_search_20250305",

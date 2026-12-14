@@ -103,7 +103,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 }
 
 .field-label { display: block; font-size: 0.85rem; color: var(--muted); margin: 12px 0 6px; }
-.field-label:first-of-type { margin-top: 0; }
+.card > h2 + .field-label { margin-top: 0; }
 .segmented { display: flex; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 3px; }
 .segmented button {
   flex: 1;

@@ -3,12 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="referrer" content="no-referrer">
   <title>Kochassistent</title>
   <link rel="stylesheet" href="static/style.css">
 </head>
 <body>
   <main id="app">
-    <div id="banner" class="banner hidden"></div>
+    <div id="banner" class="banner hidden" role="status"></div>
 
     <!-- Startansicht -->
     <section id="view-home">
@@ -39,23 +40,23 @@
 
       <div class="card">
         <h2>Wünsche</h2>
-        <label class="field-label">Art</label>
-        <div class="segmented" id="seg-kind">
+        <span class="field-label">Art</span>
+        <div class="segmented" id="seg-kind" role="group" aria-label="Art">
           <button type="button" data-value="any">Egal</button>
           <button type="button" data-value="cook">Kochen</button>
           <button type="button" data-value="bake">Backen</button>
           <button type="button" data-value="cold">Kalt</button>
         </div>
 
-        <label class="field-label">Geschmack</label>
-        <div class="segmented" id="seg-taste">
+        <span class="field-label">Geschmack</span>
+        <div class="segmented" id="seg-taste" role="group" aria-label="Geschmack">
           <button type="button" data-value="any">Egal</button>
           <button type="button" data-value="savory">Herzhaft</button>
           <button type="button" data-value="sweet">Süß</button>
         </div>
 
-        <label class="field-label">Zeitaufwand</label>
-        <div class="segmented" id="seg-time">
+        <span class="field-label">Zeitaufwand</span>
+        <div class="segmented" id="seg-time" role="group" aria-label="Zeitaufwand">
           <button type="button" data-value="20">20 min</button>
           <button type="button" data-value="30">30 min</button>
           <button type="button" data-value="45">45 min</button>
@@ -64,15 +65,15 @@
         </div>
         <p id="time-hint" class="hint hidden">Backen dauert inkl. Backzeit oft länger. Mit „60 min“ oder „egal“ gibt es mehr Auswahl.</p>
 
-        <label class="field-label">Portionen</label>
-        <div class="stepper">
+        <span class="field-label">Portionen</span>
+        <div class="stepper" role="group" aria-label="Portionen">
           <button type="button" id="serv-minus" aria-label="Weniger">−</button>
-          <span id="serv-value">2</span>
+          <span id="serv-value" aria-live="polite">2</span>
           <button type="button" id="serv-plus" aria-label="Mehr">+</button>
         </div>
 
-        <label class="field-label">Zutaten</label>
-        <div class="segmented" id="seg-mode">
+        <span class="field-label">Zutaten</span>
+        <div class="segmented" id="seg-mode" role="group" aria-label="Zutaten">
           <button type="button" data-value="pantry">Nur Vorrat</button>
           <button type="button" data-value="buy">Zukaufen ok</button>
         </div>
@@ -80,13 +81,13 @@
 
       <button id="go" class="btn-primary" type="button">Ideen holen</button>
 
-      <div id="loading" class="loading hidden">
+      <div id="loading" class="loading hidden" role="status" aria-live="polite">
         <div class="spinner"></div>
         <p id="loading-text">Claude recherchiert Rezepte …</p>
         <p class="hint">Das dauert meist 20–60 Sekunden.</p>
       </div>
 
-      <div id="error" class="error hidden"></div>
+      <div id="error" class="error hidden" role="alert"></div>
 
       <section id="own" class="hidden">
         <h2 class="section-title">Aus eurer Sammlung</h2>
@@ -103,18 +104,18 @@
     <!-- Kochansicht -->
     <section id="view-recipe" class="hidden">
       <button id="back" class="back" type="button">‹ Zurück zu den Vorschlägen</button>
-      <div id="recipe-loading" class="loading hidden">
+      <div id="recipe-loading" class="loading hidden" role="status" aria-live="polite">
         <div class="spinner"></div>
         <p>Rezept wird geschrieben …</p>
       </div>
-      <div id="recipe-error" class="error hidden"></div>
+      <div id="recipe-error" class="error hidden" role="alert"></div>
       <article id="recipe"></article>
       <div id="recipe-actions" class="actions hidden">
         <button id="save-tandoor" class="btn-secondary" type="button">In Tandoor speichern</button>
-        <p id="save-status" class="hint"></p>
+        <p id="save-status" class="hint" aria-live="polite"></p>
       </div>
     </section>
   </main>
-  <script src="static/app.js"></script>
+  <script type="module" src="static/app.js"></script>
 </body>
 </html>
