@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.3
+
+- Der Eintrag in der Seitenleiste ist jetzt für alle Home-Assistant-Nutzer sichtbar, nicht nur für Admins (`panel_admin: false`)
+
 ## 0.8.2
 
 - App-Icon und Logo für die Anzeige in Home Assistant
