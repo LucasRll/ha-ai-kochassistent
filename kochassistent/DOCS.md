@@ -13,6 +13,14 @@ Trage unter **Konfiguration** die Tandoor-Adresse (z. B. `http://192.168.1.50:80
 
 Trage unter **Konfiguration** bei „Einkaufsliste“ die Entitäts-ID einer To-do-Liste ein, z. B. `todo.einkaufsliste`. In der Kochansicht erscheint dann ein Button, der fehlende Zutaten auf diese Liste setzt.
 
+## Barcode-Scanner
+
+Neben dem Eingabefeld im Vorrat öffnet der Scan-Knopf die Kamera. Halte den Barcode in den Rahmen. Der Produktname aus Open Food Facts landet im Eingabefeld, dort kannst du ihn kürzen und mit + hinzufügen.
+
+- Die Kamera funktioniert nur, wenn Home Assistant über **https** geöffnet ist (z. B. über Nabu Casa). Über `http://…` blockiert der Browser sie.
+- Nicht jedes Produkt ist in Open Food Facts. Dann den Namen einfach selbst eintippen.
+- Der Vegan-Hinweis stammt aus den Daten von Open Food Facts und kann unvollständig sein.
+
 ## Bedienung
 
 1. Unter **Vorrat** die vorhandenen Zutaten eintragen. Beim Tippen erscheinen Vorschläge, die du antippen kannst. Mehrere Zutaten kannst du mit Komma trennen.

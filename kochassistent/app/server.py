@@ -15,6 +15,7 @@ from urllib.parse import parse_qs, urlparse
 
 import cook
 import homeassistant as ha
+import openfoodfacts
 from ingredients import BUILTIN
 from claude import ClaudeError
 from tandoor import Tandoor, TandoorError
@@ -28,6 +29,9 @@ PORT = int(os.environ.get("PORT", "8099"))
 # Ingress-Gateway von Home Assistant; lokal zusätzlich localhost für Tests
 ALLOWED_CLIENTS = {"172.30.32.2", "127.0.0.1", "::1"}
 MAX_BODY = 200_000
+
+mimetypes.add_type("application/wasm", ".wasm")  # nötig für WebAssembly.instantiateStreaming
+mimetypes.add_type("text/javascript", ".js")
 
 DEFAULTS = {
     "api_key": "",
@@ -273,8 +277,12 @@ CACHE = RecipeCache(DATA_DIR / "recipe_cache.json")
 
 SECURITY_HEADERS = {
     # Nur eigene Skripte/Styles, Einbettung nur in Home Assistant (gleiche Herkunft über Ingress)
-    "Content-Security-Policy": ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
-                                "connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'"),
+    # 'wasm-unsafe-eval' erlaubt nur das Kompilieren von WebAssembly (Barcode-Erkennung), kein eval()
+    "Content-Security-Policy": ("default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; "
+                                "img-src 'self' data:; media-src 'self' blob:; connect-src 'self'; base-uri 'none'; "
+                                "form-action 'self'; frame-ancestors 'self'"),
+    # Kamera nur für diese App (Barcode-Scanner), Mikrofon und Standort gar nicht
+    "Permissions-Policy": "camera=(self), microphone=(), geolocation=()",
     "X-Content-Type-Options": "nosniff",
     # Die Ingress-URL enthält ein Sitzungs-Token; es soll nicht an externe Seiten weitergegeben werden
     "Referrer-Policy": "no-referrer",
@@ -365,7 +373,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-cache")
+        # Fremdbibliotheken ändern sich nur mit einem App-Update, die eigenen Dateien sofort
+        self.send_header("Cache-Control", "public, max-age=604800" if rel.startswith("vendor/") else "no-cache")
         self.end_headers()
         self.wfile.write(body)
 
@@ -382,6 +391,11 @@ class Handler(BaseHTTPRequestHandler):
                                "shopping": bool((s.get("shopping_list") or "").strip()) and ha.available()})
         if path == "/api/pantry":
             return self._json({"pantry": STORE.pantry()})
+        if path.startswith("/api/barcode/"):
+            try:
+                return self._json(openfoodfacts.lookup(path.rsplit("/", 1)[-1]))
+            except openfoodfacts.OpenFoodFactsError as err:
+                return self._error(str(err), 502)
         if path == "/api/ingredients":
             query = (parse_qs(urlparse(self.path).query).get("q") or [""])[0][:60]
             settings = load_settings()

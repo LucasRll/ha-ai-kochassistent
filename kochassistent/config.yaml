@@ -1,5 +1,5 @@
 name: Kochassistent
-version: "0.8.3"
+version: "0.9.0"
 slug: kochassistent
 description: Vegane Rezeptideen aus eurem Vorrat – recherchiert von Claude
 url: https://github.com/LucasRll/ha-ai-kochassistent

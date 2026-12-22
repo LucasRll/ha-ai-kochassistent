@@ -11,6 +11,7 @@ A Home Assistant app that suggests vegan dishes based on the ingredients you hav
 ## Features
 
 - **Pantry** management, with suggestions while you type (ingredients you used before, foods from Tandoor, a built-in list)
+- **Barcode scanner** with a live camera view: scan a product, its name is looked up in [Open Food Facts](https://world.openfoodfacts.org) and shows a warning if the product is not vegan (needs Home Assistant on https, e.g. via Nabu Casa)
 - **Filters:** type (cooking, baking, cold), taste (savory, sweet), time, servings, and whether to use only what you have or allow buying extras
 - **Suggestions** from Claude with web search: strictly vegan, with source, time, difficulty and missing ingredients
 - **Cooking view** with an ingredient list (have / need to buy), steps you can tick off, and a screen that stays on while you cook
@@ -70,7 +71,9 @@ kochassistent/
     ├── tandoor.py       Tandoor 2 API: search, read recipes, save
     ├── homeassistant.py Home Assistant API: to-do list for missing ingredients
     ├── ingredients.py   Built-in ingredient list for suggestions
+    ├── openfoodfacts.py Product lookup by barcode (Open Food Facts API v2)
     └── static/          User interface (HTML/CSS/JS)
+        └── vendor/zxing/ zxing-wasm 3.1.9 (MIT), unmodified, for barcode decoding on iPhone
 ```
 
 ## Continuous integration
@@ -86,6 +89,8 @@ A GitHub Actions workflow (`.github/workflows/ci.yml`) runs on every push and pu
 
 The app stores its data in `/data/kochassistent.json` (pantry, last suggestions) and cached recipes (7 days) in `/data/recipe_cache.json`. Both are included in Home Assistant backups.
 The app only accepts requests through Home Assistant Ingress. It opens no ports, and the API keys never reach the browser. A custom AppArmor profile restricts the container to what the app needs.
+
+The barcode scanner only uses the camera while the scanner is open and only inside the app (`Permissions-Policy: camera=(self)`). Camera images never leave the device: barcodes are decoded in the browser, and only the barcode number is sent to Open Food Facts. The decoder library is shipped with the app, nothing is loaded from third-party servers.
 
 ## License
 

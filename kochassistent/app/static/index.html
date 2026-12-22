@@ -30,8 +30,15 @@
                    autocapitalize="sentences" spellcheck="false">
             <ul id="ac-list" class="ac-list hidden" role="listbox"></ul>
           </div>
+          <button id="scan-open" class="btn-small btn-scan" type="button" aria-label="Barcode scannen" title="Barcode scannen">
+            <svg viewBox="0 0 24 24" aria-hidden="true" class="icon-scan">
+              <path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2"/>
+              <path d="M8 8v8M11 8v8M14 8v8M17 8v8"/>
+            </svg>
+          </button>
           <button class="btn-small" type="submit" aria-label="Hinzufügen">+</button>
         </form>
+        <p id="scan-info" class="scan-info hidden" aria-live="polite"></p>
         <p class="hint">Mehrere Zutaten mit Komma trennen.</p>
         <ul id="pantry" class="chips"></ul>
         <p id="pantry-empty" class="empty">Noch keine Zutaten eingetragen.</p>
@@ -116,6 +123,13 @@
       </div>
     </section>
   </main>
+  <!-- Barcode-Scanner (Live-Kamera) -->
+  <div id="scanner" class="scanner hidden" role="dialog" aria-modal="true" aria-label="Barcode scannen">
+    <video id="scan-video" playsinline muted></video>
+    <div class="scan-frame" aria-hidden="true"><span class="scan-line"></span></div>
+    <p id="scan-status" class="scan-status" aria-live="polite">Kamera wird gestartet …</p>
+    <button id="scan-close" class="scan-close" type="button">Abbrechen</button>
+  </div>
   <script type="module" src="static/app.js"></script>
 </body>
 </html>

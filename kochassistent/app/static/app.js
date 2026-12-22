@@ -86,6 +86,7 @@ async function addItems(e) {
   try {
     const data = await api("api/pantry", { method: "POST", body: { name } });
     input.value = "";
+    show($("scan-info"), false);
     renderPantry(data.pantry);
   } catch (err) { showError(err.message); }
   input.focus();
@@ -199,6 +200,158 @@ function onAcKey(e) {
   else if (e.key === "ArrowUp") { e.preventDefault(); moveAc(-1); }
   else if (e.key === "Enter" && ac.active >= 0) { e.preventDefault(); pickAc(ac.active); }
   else if (e.key === "Escape") { closeAc(); }
+}
+
+// ---------- Barcode-Scanner ----------
+// Live-Kamerabild. Erkennung mit der eingebauten Browser-Funktion, wo es sie gibt (z. B. Chrome auf Android),
+// sonst mit der lokal mitgelieferten Bibliothek zxing-wasm (z. B. iPhone).
+const scan = { session: 0, stream: null, timer: null, decode: null, zxing: null };
+const NATIVE_FORMATS = ["ean_13", "ean_8", "upc_a", "upc_e"];
+const VEGAN_TEXT = {
+  vegan: "vegan",
+  "non-vegan": "laut Open Food Facts nicht vegan",
+  maybe: "laut Open Food Facts möglicherweise nicht vegan",
+  unknown: "Vegan-Status unbekannt",
+};
+
+async function nativeDecoder() {
+  if (!("BarcodeDetector" in window)) return null;
+  try {
+    const supported = await window.BarcodeDetector.getSupportedFormats();
+    const formats = NATIVE_FORMATS.filter((f) => supported.includes(f));
+    if (!formats.length) return null;
+    const detector = new window.BarcodeDetector({ formats });
+    return async (video) => (await detector.detect(video))[0]?.rawValue || null;
+  } catch {
+    return null;
+  }
+}
+
+async function zxingDecoder() {
+  if (!scan.zxing) {
+    // Erst beim ersten Scan laden (ca. 1 MB WebAssembly), danach aus dem Browser-Cache
+    const mod = await import("./vendor/zxing/es/reader/index.js");
+    const wasmUrl = new URL("./vendor/zxing/zxing_reader.wasm", import.meta.url).href;
+    await mod.prepareZXingModule({
+      overrides: { locateFile: (path, prefix) => (path.endsWith(".wasm") ? wasmUrl : prefix + path) },
+      fireImmediately: true,
+    });
+    scan.zxing = mod;
+  }
+  const canvas = document.createElement("canvas");
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  return async (video) => {
+    const w = video.videoWidth;
+    const h = video.videoHeight;
+    if (!w || !h) return null;
+    // Nur den mittleren Bereich auswerten, in dem der Rahmen liegt – deutlich schneller
+    const cw = Math.round(w * 0.9);
+    const ch = Math.round(h * 0.6);
+    canvas.width = cw;
+    canvas.height = ch;
+    ctx.drawImage(video, (w - cw) / 2, (h - ch) / 2, cw, ch, 0, 0, cw, ch);
+    const results = await scan.zxing.readBarcodes(ctx.getImageData(0, 0, cw, ch),
+      { formats: ["EANUPC"], tryHarder: true, maxNumberOfSymbols: 1 });
+    const hit = results.find((r) => r.isValid);
+    return hit ? hit.text : null;
+  };
+}
+
+function stopCamera() {
+  clearTimeout(scan.timer);
+  if (scan.stream) scan.stream.getTracks().forEach((t) => t.stop());
+  scan.stream = null;
+  $("scan-video").srcObject = null;
+}
+
+function closeScanner() {
+  scan.session += 1; // laufende Starts und Erkennungen abbrechen
+  stopCamera();
+  show($("scanner"), false);
+}
+
+async function openScanner() {
+  const session = ++scan.session;
+  const status = $("scan-status");
+  closeAc();
+  show($("scanner"));
+  status.textContent = "Kamera wird gestartet …";
+  if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
+    status.textContent = "Die Kamera funktioniert nur über eine https-Adresse, z. B. die Nabu-Casa-Adresse. "
+      + "Über http://… blockiert der Browser sie.";
+    return;
+  }
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: false,
+      video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } },
+    });
+  } catch (err) {
+    if (session !== scan.session) return;
+    status.textContent = err.name === "NotAllowedError"
+      ? "Kein Zugriff auf die Kamera. Bitte die Kamera für Home Assistant bzw. den Browser erlauben."
+      : `Die Kamera ist nicht verfügbar (${err.name}).`;
+    return;
+  }
+  if (session !== scan.session) { // inzwischen abgebrochen
+    stream.getTracks().forEach((t) => t.stop());
+    return;
+  }
+  scan.stream = stream;
+  const video = $("scan-video");
+  video.srcObject = stream;
+  try { await video.play(); } catch { /* startet trotzdem, sobald Bilder kommen */ }
+
+  try {
+    scan.decode = scan.decode || await nativeDecoder() || await zxingDecoder();
+  } catch {
+    if (session === scan.session) status.textContent = "Die Barcode-Erkennung konnte nicht geladen werden.";
+    return;
+  }
+  if (session !== scan.session) return;
+  status.textContent = "Barcode in den Rahmen halten";
+
+  const tick = async () => {
+    if (session !== scan.session) return;
+    let code = null;
+    try { code = await scan.decode(video); } catch { /* einzelnes Bild nicht lesbar */ }
+    if (session !== scan.session) return;
+    if (code) {
+      if (navigator.vibrate) navigator.vibrate(60);
+      closeScanner();
+      lookupBarcode(code);
+    } else {
+      scan.timer = setTimeout(tick, 120);
+    }
+  };
+  tick();
+}
+
+async function lookupBarcode(code) {
+  const info = $("scan-info");
+  const input = $("add-input");
+  info.classList.remove("warn");
+  info.textContent = `Barcode ${code} erkannt – suche Produkt …`;
+  show(info);
+  try {
+    const p = await api(`api/barcode/${encodeURIComponent(code)}`);
+    if (!p.found) {
+      info.textContent = `Das Produkt (${code}) ist nicht in Open Food Facts. Bitte den Namen eintippen.`;
+      input.focus();
+      return;
+    }
+    input.value = p.suggestion;
+    input.focus();
+    const details = [p.product_name !== p.suggestion ? p.product_name : null, p.brand, p.quantity]
+      .filter(Boolean).join(" · ");
+    info.textContent = `${details ? `${details} – ` : ""}${VEGAN_TEXT[p.vegan] || VEGAN_TEXT.unknown}. `
+      + "Namen prüfen und mit + hinzufügen.";
+    info.classList.toggle("warn", p.vegan === "non-vegan" || p.vegan === "maybe");
+  } catch (err) {
+    info.textContent = err.message;
+    info.classList.add("warn");
+  }
 }
 
 // ---------- Wünsche ----------
@@ -500,6 +653,8 @@ function releaseWake() {
   state.wakeLock = null;
 }
 document.addEventListener("visibilitychange", () => {
+  // Kamera nie im Hintergrund weiterlaufen lassen
+  if (document.visibilityState === "hidden" && !$("scanner").classList.contains("hidden")) closeScanner();
   if (document.visibilityState === "visible" && state.wakeLock && !$("view-recipe").classList.contains("hidden")) keepAwake();
 });
 
@@ -522,6 +677,11 @@ async function init() {
   $("add-input").addEventListener("input", onAcInput);
   $("add-input").addEventListener("keydown", onAcKey);
   $("add-input").addEventListener("blur", () => setTimeout(closeAc, 150));
+  $("scan-open").addEventListener("click", openScanner);
+  $("scan-close").addEventListener("click", closeScanner);
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !$("scanner").classList.contains("hidden")) closeScanner();
+  });
   $("clear-pantry").addEventListener("click", clearPantry);
   $("go").addEventListener("click", getSuggestions);
   $("back").addEventListener("click", backToHome);

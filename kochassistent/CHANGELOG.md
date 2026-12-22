@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.0
+
+- Barcode-Scanner mit Live-Kamerabild: Produkt scannen, Name wird aus Open Food Facts ins Eingabefeld übernommen
+- Hinweis, wenn ein Produkt laut Open Food Facts nicht oder möglicherweise nicht vegan ist
+- Erkennung über die eingebaute Browser-Funktion (z. B. Chrome auf Android) oder die mitgelieferte Bibliothek zxing-wasm (z. B. iPhone); nichts wird von fremden Servern nachgeladen
+- Die Kamera braucht eine https-Adresse (z. B. Nabu Casa); über http zeigt die App einen Hinweis
+
 ## 0.8.3
 
 - Der Eintrag in der Seitenleiste ist jetzt für alle Home-Assistant-Nutzer sichtbar, nicht nur für Admins (`panel_admin: false`)
